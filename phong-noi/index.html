@@ -1,0 +1,1369 @@
+<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Phòng nói New Tran</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Luyện nói và thi thử tiếng Anh lớp 6, 7 với giáo viên ảo." />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" />
+    <style>
+      /* Bảng xanh, phấn trắng, phấn vàng cho việc cần làm, mực đỏ của thầy cô chỉ dùng để sửa lỗi */
+      :root {
+        color-scheme: light;
+        --board: #1d4a3c; --board-deep: #153a2f; --board-line: #2f6351;
+        --chalk: #f4f7f2; --chalk-dim: #b9cdc3; --yellow: #ffd24a; --yellow-press: #f2bf26;
+        --page: #edf2ef; --sheet: #ffffff; --ink: #1c2b25; --ink-soft: #566860; --line: #d3ddd7;
+        --red: #c4281c; --right: #13694c; --tint: #e3eee8;
+        --radius: 14px;
+      }
+      * { box-sizing: border-box; }
+      [hidden] { display: none !important; }
+      html { -webkit-text-size-adjust: 100%; }
+      body { margin: 0; min-height: 100vh; background: var(--page); color: var(--ink); font: 16px/1.55 "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif; }
+      h1, h2, h3, p { margin: 0; }
+      h1 { font-size: 26px; line-height: 1.25; font-weight: 700; text-wrap: balance; }
+      h2 { font-size: 20px; line-height: 1.3; font-weight: 700; }
+      h3 { font-size: 16px; font-weight: 700; }
+      button, input, select, textarea { font: inherit; color: inherit; }
+      :focus-visible { outline: 3px solid #1f7fd1; outline-offset: 2px; }
+      .soft { color: var(--ink-soft); }
+      .small { font-size: 14px; }
+      .num { font-variant-numeric: tabular-nums; }
+
+      .top { background: var(--board-deep); color: var(--chalk); }
+      .top-in { max-width: 1080px; margin: 0 auto; padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: center; }
+      .brand { font-weight: 700; font-size: 17px; margin-right: auto; white-space: nowrap; }
+      .nav { display: flex; gap: 4px; margin: 0 -10px; }
+      .nav button { background: none; border: 0; border-radius: 8px; color: var(--chalk-dim); padding: 9px 10px; cursor: pointer; font-weight: 500; font-size: 15px; white-space: nowrap; }
+      .nav button:hover { color: var(--chalk); }
+      .nav button[aria-current="page"] { color: var(--chalk); box-shadow: inset 0 -3px 0 var(--yellow); border-radius: 8px 8px 0 0; }
+
+      main { max-width: 1080px; margin: 0 auto; padding: 24px 16px 56px; }
+      .view > * + * { margin-top: 20px; }
+      .sheet { background: var(--sheet); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+      .sheet > * + * { margin-top: 14px; }
+
+      .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 9px 18px; border-radius: 10px; border: 1px solid var(--line); background: var(--sheet); font-weight: 600; cursor: pointer; text-align: center; }
+      .btn:hover { border-color: var(--ink-soft); }
+      .btn:active { transform: translateY(1px); }
+      .btn:disabled { opacity: .5; cursor: default; }
+      .btn.go { background: var(--yellow); border-color: var(--yellow); color: #2b2200; }
+      .btn.go:hover { background: var(--yellow-press); border-color: var(--yellow-press); }
+      .btn.slim { min-height: 40px; padding: 6px 13px; font-size: 15px; }
+      .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+      label.f { display: block; font-weight: 600; font-size: 14px; }
+      label.f > input, label.f > select, label.f > textarea { display: block; width: 100%; margin-top: 5px; padding: 10px 12px; border: 1px solid #b9c6bf; border-radius: 10px; background: #fff; font-size: 16px; font-weight: 400; }
+      label.f > textarea { resize: vertical; line-height: 1.5; }
+      .who { display: grid; grid-template-columns: 2fr 1fr auto; gap: 14px; align-items: start; }
+      .sheet.who > *, .sheet.check > * { margin-top: 0; }
+      .who .pick span { padding: 10px 16px; font-size: 16px; }
+      fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+      legend { padding: 0; font-weight: 600; font-size: 14px; }
+      .pick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+      .pick label { position: relative; cursor: pointer; }
+      .pick input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+      .pick span { display: block; padding: 9px 14px; border: 1px solid #b9c6bf; border-radius: 10px; background: #fff; font-weight: 500; font-size: 15px; }
+      .pick input:checked + span { background: var(--board); border-color: var(--board); color: var(--chalk); }
+      .pick input:focus-visible + span { outline: 3px solid #1f7fd1; outline-offset: 2px; }
+
+      .units { list-style: none; margin-bottom: 0; padding: 0; background: var(--sheet); border: 1px solid var(--line); border-radius: var(--radius); }
+      .units li { display: grid; grid-template-columns: 34px 1fr auto auto; gap: 6px 14px; align-items: center; padding: 12px 16px; }
+      .units li + li { border-top: 1px solid var(--line); }
+      .units .no { color: var(--ink-soft); font-weight: 600; text-align: right; }
+      .units .name { font-weight: 600; line-height: 1.35; }
+      .units .best { font-size: 14px; color: var(--ink-soft); white-space: nowrap; }
+      .units .best b { color: var(--right); font-size: 16px; }
+      .given { background: var(--board); color: var(--chalk); border-radius: var(--radius); padding: 18px; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; }
+      .given .soft { color: var(--chalk-dim); }
+
+      .alert { border-radius: 10px; padding: 11px 14px; background: var(--tint); }
+      .alert.bad { background: #fbe9e7; color: #8f1c12; }
+
+      /* ---------- Phòng nói ---------- */
+      .room { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 16px; align-items: start; }
+      .stage { position: relative; background: var(--board); border: 8px solid #8a6a45; border-radius: 12px; color: var(--chalk); min-height: 420px; display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 8px 20px; padding: 18px 20px 0; overflow: hidden; }
+      .stage-top { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 12px; font-size: 15px; color: var(--chalk-dim); }
+      .teacher { align-self: end; width: 100%; max-width: 260px; display: block; }
+      .chalk { align-self: center; padding-bottom: 22px; min-width: 0; }
+      .chalk > * + * { margin-top: 12px; }
+      .chalk .state { font-size: 15px; font-weight: 600; color: var(--yellow); }
+      .chalk .q { font-size: 24px; line-height: 1.4; font-weight: 600; overflow-wrap: anywhere; }
+      .chalk ul { margin-bottom: 0; padding-left: 20px; }
+      .chalk li + li { margin-top: 3px; }
+      .clock { font-size: 44px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+      .clock.low { color: var(--yellow); }
+      .wave { width: 100%; height: 54px; display: block; }
+      .controls { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; min-height: 48px; }
+      .steps { list-style: none; margin: 0; padding: 0; }
+      .steps li { display: flex; gap: 10px; align-items: center; padding: 6px 0; color: var(--ink-soft); font-size: 15px; }
+      .steps li + li { border-top: 1px solid var(--line); }
+      .steps .now { color: var(--ink); font-weight: 600; }
+      .steps b { margin-left: auto; font-weight: 600; font-size: 14px; color: var(--right); }
+
+      .mouth-open { display: none; }
+      .talking .mouth-shut { display: none; }
+      .talking .mouth-open { display: block; transform-box: fill-box; transform-origin: center top; animation: talk .32s ease-in-out infinite alternate; }
+      @keyframes talk { 0% { transform: scaleY(.25); } 45% { transform: scaleY(1); } 100% { transform: scaleY(.5); } }
+      .lids { opacity: 0; animation: blink 4.6s infinite; }
+      @keyframes blink { 0%, 95%, 100% { opacity: 0; } 96.5%, 98.5% { opacity: 1; } }
+      .teacher .head { transform-box: fill-box; transform-origin: 50% 90%; transition: transform .5s; }
+      .hearing .head { transform: rotate(4deg); }
+      [data-teacher="anna"] .only-ben, [data-teacher="ben"] .only-anna { display: none; }
+      @media (prefers-reduced-motion: reduce) { .talking .mouth-open, .lids { animation: none; } .teacher .head { transition: none; } }
+
+      audio { width: 100%; height: 42px; display: block; }
+      .answer { padding: 14px 0; }
+      .answer + .answer { border-top: 1px solid var(--line); }
+      .answer > * + *, #oneNote > * + * { margin-top: 9px; }
+      .said { overflow-wrap: anywhere; }
+      .said del { color: var(--red); text-decoration-thickness: 2px; }
+      .said ins { color: var(--red); font-weight: 700; text-decoration: none; }
+      .fix { margin-bottom: 0; padding-left: 20px; }
+      .fix li + li { margin-top: 5px; }
+      .fix del { color: var(--red); } .fix ins { color: var(--right); font-weight: 700; text-decoration: none; }
+      .better { background: var(--tint); border-radius: 10px; padding: 12px 14px; }
+      .better > * + * { margin-top: 6px; }
+
+      .score { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 28px; align-items: center; }
+      .total { font-size: 60px; font-weight: 700; line-height: 1; color: var(--board); font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .total small { font-size: 22px; color: var(--ink-soft); font-weight: 600; }
+      .bars { display: grid; grid-template-columns: auto minmax(60px, 1fr) 34px; gap: 8px 12px; align-items: center; font-size: 15px; }
+      .bar { height: 10px; background: #dfe8e3; border-radius: 5px; overflow: hidden; }
+      .bar i { display: block; height: 100%; background: var(--board); border-radius: 5px; }
+      .bars b { text-align: right; font-variant-numeric: tabular-nums; }
+      .progress { height: 8px; background: #dfe8e3; border-radius: 4px; overflow: hidden; }
+      .progress i { display: block; height: 100%; width: 4%; background: var(--board); transition: width .3s; }
+
+      .hist { width: 100%; border-collapse: collapse; font-size: 15px; }
+      .hist th { text-align: left; font-size: 14px; color: var(--ink-soft); font-weight: 600; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line); }
+      .hist td { padding: 10px 10px 10px 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
+      .scroll { overflow-x: auto; }
+      .check { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 20px; }
+      .check .mini { align-self: start; background: var(--board); border-radius: 12px; padding: 12px 12px 0; overflow: hidden; }
+      .check .mini svg { width: 100%; }
+      .check .wave { background: var(--board); border-radius: 10px; }
+      .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+      #inapp { position: fixed; inset: 0; z-index: 20; background: var(--board-deep); color: var(--chalk); display: grid; place-content: center; gap: 14px; padding: 28px; text-align: center; }
+
+      @media (max-width: 820px) {
+        .room { grid-template-columns: minmax(0, 1fr); }
+        .stage { grid-template-columns: 116px minmax(0, 1fr); min-height: 0; border-width: 6px; padding: 12px 14px 0; column-gap: 12px; }
+        .chalk { padding-bottom: 16px; }
+        .chalk .q { font-size: 19px; }
+        .clock { font-size: 36px; }
+        .controls { position: sticky; bottom: 0; background: var(--page); padding: 10px 0 calc(10px + env(safe-area-inset-bottom)); }
+        .controls .btn { flex: 1 1 auto; }
+      }
+      @media (max-width: 620px) {
+        main { padding-top: 18px; }
+        .who { grid-template-columns: minmax(0, 1fr) auto; }
+        .who > :first-child { grid-column: 1 / -1; }
+        .units li { grid-template-columns: 24px 1fr auto; padding: 12px; }
+        .units .acts { grid-column: 2 / -1; }
+        .units .acts .btn { flex: 1; }
+        .score, .check, .two { grid-template-columns: minmax(0, 1fr); }
+        .check .mini { max-width: 170px; }
+        .nav { width: 100%; margin: 0 -8px; } .nav button { padding: 9px 8px; font-size: 14px; }
+      }
+    </style>
+  </head>
+  <body data-teacher="anna">
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <symbol id="mic" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></symbol>
+      <symbol id="ear" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500ZM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></symbol>
+    </svg>
+
+    <div id="inapp" hidden>
+      <h2>Con mở trang này bằng Chrome hoặc Safari nhé</h2>
+      <p>Micro không chạy được bên trong Zalo hay Facebook.<br />Bấm dấu ba chấm ở góc trên bên phải, rồi chọn "Mở bằng trình duyệt".</p>
+    </div>
+
+    <header class="top"><div class="top-in">
+      <div class="brand">Phòng nói New Tran</div>
+      <nav class="nav" id="nav">
+        <button type="button" data-go="home">Giáo trình</button>
+        <button type="button" data-go="history">Kết quả của con</button>
+        <button type="button" data-go="maker">Thầy cô ra đề</button>
+      </nav>
+    </div></header>
+
+    <main>
+      <section class="view" id="v-home">
+        <h1>Hôm nay con luyện nói chủ đề nào?</h1>
+        <div class="sheet who">
+          <label class="f">Họ và tên<input id="name" autocomplete="name" maxlength="60" placeholder="Nguyễn Văn Nam" /></label>
+          <label class="f">Lớp<input id="cls" maxlength="20" placeholder="7A" /></label>
+          <fieldset><legend>Khối</legend><div class="pick" id="grades"></div></fieldset>
+        </div>
+        <p id="homeNote" class="alert bad" role="alert" hidden></p>
+        <div id="given" class="given" hidden></div>
+        <ol class="units" id="units"></ol>
+      </section>
+
+      <section class="view" id="v-check" hidden>
+        <div><h1 id="checkTitle"></h1><p id="checkSub" class="soft"></p></div>
+        <div class="sheet check">
+          <div class="mini" id="miniTeacher"></div>
+          <div class="view">
+            <fieldset><legend>Giáo viên hỏi con</legend><div class="pick">
+              <label><input type="radio" name="teacher" value="anna" checked /><span>Cô Anna, giọng Mỹ</span></label>
+              <label><input type="radio" name="teacher" value="ben" /><span>Thầy Ben, giọng Anh</span></label>
+            </div></fieldset>
+            <fieldset id="partPick"><legend>Phần muốn luyện</legend><div class="pick">
+              <label><input type="radio" name="part" value="0" checked /><span>Cả bài</span></label>
+              <label><input type="radio" name="part" value="1" /><span>Phần 1: hỏi đáp</span></label>
+              <label><input type="radio" name="part" value="2" /><span>Phần 2: nói theo chủ đề</span></label>
+              <label><input type="radio" name="part" value="3" /><span>Phần 3: thảo luận</span></label>
+            </div></fieldset>
+            <div>
+              <h3>Thử micro</h3>
+              <p class="soft small" id="micText">Bấm nút, đọc to câu "Hello, my name is…", rồi nghe lại giọng của mình.</p>
+            </div>
+            <canvas class="wave" id="micWave" width="600" height="108" aria-hidden="true"></canvas>
+            <audio id="micPlay" controls hidden></audio>
+            <p id="micNote" class="alert bad" role="alert" hidden></p>
+            <div class="row">
+              <button class="btn" type="button" id="micBtn"><svg width="20" height="20"><use href="#mic" /></svg><span>Thử micro</span></button>
+              <button class="btn go" type="button" id="startBtn"></button>
+            </div>
+          </div>
+        </div>
+        <ul id="rules" class="soft"></ul>
+      </section>
+
+      <section class="view" id="v-room" hidden>
+        <div class="room">
+          <div>
+            <div class="stage" id="stage">
+              <div class="stage-top"><span id="stPart"></span><span id="stNo" class="num"></span></div>
+              <div id="bigTeacher" style="align-self:end"></div>
+              <div class="chalk">
+                <div class="state" id="stState" role="status" aria-live="polite"></div>
+                <div class="q" id="stQ" lang="en"></div>
+                <ul id="stCue" lang="en" hidden></ul>
+                <div class="clock" id="stClock" hidden></div>
+                <canvas class="wave" id="stWave" width="800" height="108" hidden aria-hidden="true"></canvas>
+              </div>
+            </div>
+            <div class="controls" id="controls"></div>
+            <div id="feedback"></div>
+          </div>
+          <aside class="sheet"><h3 id="stepsTitle"></h3><ol class="steps" id="steps"></ol>
+            <button class="btn slim" type="button" id="quitBtn">Rời phòng</button></aside>
+        </div>
+      </section>
+
+      <section class="view" id="v-review" hidden></section>
+      <section class="view" id="v-result" hidden></section>
+      <section class="view" id="v-history" hidden></section>
+
+      <section class="view" id="v-maker" hidden>
+        <div><h1>Thầy cô ra đề riêng</h1><p class="soft">Gõ câu hỏi bằng chữ, giáo viên ảo sẽ tự đọc. Mỗi dòng là một câu.</p></div>
+        <form class="sheet" id="makerForm">
+          <div class="two">
+            <label class="f">Tên đề<input id="mkTitle" maxlength="80" required placeholder="Unit 3 – Community Service" /></label>
+            <label class="f">Khối<select id="mkGrade"><option value="6">Lớp 6</option><option value="7" selected>Lớp 7</option></select></label>
+          </div>
+          <label class="f">Phần 1, tối đa 5 câu hỏi ngắn<textarea id="mk1" rows="5" lang="en" placeholder="What do you usually do on weekends?"></textarea></label>
+          <label class="f">Phần 2, một chủ đề để nói dài<input id="mk2" lang="en" maxlength="200" placeholder="Describe a person who helps your community." /></label>
+          <label class="f">Gợi ý cho Phần 2, tối đa 5 dòng, không bắt buộc<textarea id="mkCue" rows="3" lang="en" placeholder="Who is this person?"></textarea></label>
+          <label class="f">Phần 3, tối đa 4 câu thảo luận<textarea id="mk3" rows="4" lang="en" placeholder="Why should students do community service?"></textarea></label>
+          <fieldset><legend>Học sinh làm đề này theo kiểu</legend><div class="pick">
+            <label><input type="radio" name="mkMode" value="exam" checked /><span>Thi: nghe rồi trả lời ngay, có giờ</span></label>
+            <label><input type="radio" name="mkMode" value="practice" /><span>Luyện: nói lại bao nhiêu lần cũng được</span></label>
+          </div></fieldset>
+          <p id="mkNote" class="alert bad" role="alert" hidden></p>
+          <button class="btn go">Tạo đường link giao bài</button>
+        </form>
+        <div class="sheet" id="mkOut" hidden>
+          <h2>Đường link giao bài</h2>
+          <p class="soft">Gửi link này cho học sinh. Mở ra là thấy đề của thầy cô ở đầu trang.</p>
+          <label class="f">Link<input id="mkLink" readonly /></label>
+          <div class="row"><button class="btn" type="button" id="mkCopy">Chép link</button><button class="btn" type="button" id="mkTry">Mở thử đề này</button></div>
+        </div>
+      </section>
+    </main>
+
+    <template id="teacherSvg">
+      <svg class="teacher" viewBox="0 0 260 300" role="img" aria-label="Giáo viên ảo">
+        <g class="only-anna"><path d="M70 118c-8-62 26-94 60-94s68 32 60 94c-3 30 12 62 6 84-30 20-102 20-132 0-6-22 9-54 6-84Z" fill="#4a2c20"/></g>
+        <path d="M22 300c2-52 30-74 74-82h68c44 8 72 30 74 82Z" class="only-anna" fill="#e8795a"/>
+        <path d="M18 300c2-54 32-78 78-86h68c46 8 76 32 78 86Z" class="only-ben" fill="#35507a"/>
+        <path d="M100 214l30 40 30-40-8-8h-44Z" class="only-ben" fill="#fff"/>
+        <path d="M124 240h12l5 60h-22Z" class="only-ben" fill="#ffd24a"/>
+        <path d="M108 180h44v32c0 14-44 14-44 0Z" fill="#e2ab86"/>
+        <path d="M100 212c12 24 48 24 60 0l8 5c-14 36-62 36-76 0Z" class="only-anna" fill="#fff"/>
+        <g class="head">
+          <ellipse cx="80" cy="124" rx="9" ry="14" fill="#edb994"/><ellipse cx="180" cy="124" rx="9" ry="14" fill="#edb994"/>
+          <path d="M82 104c0-40 22-58 48-58s48 18 48 58c0 52-20 88-48 88s-48-36-48-88Z" fill="#f5c8a5"/>
+          <path d="M80 112c0-46 24-72 52-72 30 0 50 26 48 72-8-22-18-36-30-44-18 16-46 22-60 20-4 6-8 14-10 24Z" class="only-anna" fill="#4a2c20"/>
+          <path d="M78 114c-8-52 20-80 54-80 36 0 58 30 50 80-6-10-8-22-9-32-24 4-58 2-76-10-9 8-14 24-19 42Z" class="only-ben" fill="#8a5a30"/>
+          <path d="M98 104q10-7 21-2M141 102q11-5 21 2" fill="none" stroke="#4a2c20" stroke-width="4" stroke-linecap="round"/>
+          <ellipse cx="109" cy="121" rx="8" ry="8.500" fill="#fff"/><ellipse cx="151" cy="121" rx="8" ry="8.500" fill="#fff"/>
+          <circle cx="110" cy="122" r="5" fill="#2b2018"/><circle cx="150" cy="122" r="5" fill="#2b2018"/>
+          <g class="lids" fill="#f5c8a5"><rect x="99" y="111" width="20" height="20" rx="9"/><rect x="141" y="111" width="20" height="20" rx="9"/></g>
+          <g class="only-ben" fill="none" stroke="#2c3440" stroke-width="3"><rect x="95" y="109" width="29" height="25" rx="9"/><rect x="136" y="109" width="29" height="25" rx="9"/><path d="M124 119q6-4 12 0"/></g>
+          <path d="M129 126q-6 15 3 17" fill="none" stroke="#d99a72" stroke-width="3" stroke-linecap="round"/>
+          <path class="mouth-shut" d="M113 160q17 12 34 0" fill="none" stroke="#b5483c" stroke-width="4.500" stroke-linecap="round"/>
+          <g class="mouth-open"><path d="M112 156q18-6 36 0-2 22-18 22t-18-22Z" fill="#8d2f28"/><path d="M116 157q14-4 28 0l-2 5h-24Z" fill="#fff"/></g>
+        </g>
+      </svg>
+    </template>
+
+    <script>
+      "use strict";
+      // ===================== CẤU HÌNH =====================
+      const AI_GRADER_URL = "https://newtran-cham-diem.anhb7740.workers.dev"; // máy chấm dùng chung với các app cũ
+      const DRIVE_BOX_URL = "https://script.google.com/macros/s/AKfycbzbQCaOE6C-UdxrUhjFAFjSPMj_bt3cQpHPhRai9TqHN42lq1Lyd2NvI8gJPLXNBrnO/exec"; // hộp nhận bài dùng chung
+      const ANSWER_SECONDS = { 1: 30, 2: 120, 3: 60 }; // thời gian trả lời mỗi câu của từng phần
+      const PREP_SECONDS = 60;      // chuẩn bị trước Phần 2
+      const REPLAYS = 1;            // khi thi được nghe lại câu hỏi mấy lần
+      const PRACTICE_PER_DAY = 20;  // khi luyện, mỗi máy được chấm tối đa mấy câu một ngày (lượt miễn phí chung cho mọi lớp)
+
+      // Bộ câu hỏi lấy nguyên từ app lớp 6 và lớp 7
+      const COURSES = {
+        6: [
+          {"id":"g6_my_new_school","name":"My New School","vn":"Ngôi trường mới của em","p1":["What's the name of your school?","Where is your school?","Who is your favorite teacher?","What subject do you like the most?","How do you go to school every day?"],"p2":["Please tell me about your new school."],"p3":["What do you do at break time?","Do you think wearing a school uniform is important?","What makes a good student?","What would you like to change in your school?"],"sample":"My new school is a lower secondary school in my hometown. It is not very big, but it is clean and beautiful. There are many classrooms with large windows, fans and new desks. In the school yard there are some trees, flowers and a small playground where we play at break time. I usually go to school by bike with my friends. My favourite teacher is my English teacher because she is kind, patient and always smiles. My favourite subject is English because I want to speak with foreigners in the future. At break time I often talk with my friends, play games or walk around the yard. I think wearing a school uniform is important because it makes students look tidy and equal. A good student should study hard, listen to teachers and help classmates. In the future I would like to have more trees and a bigger library in my school."},
+          {"id":"g6_my_house","name":"My House","vn":"Ngôi nhà của em","p1":["Where do you live?","How many rooms are there in your house?","Which room do you like the most?","Who do you live with?","What do you usually do at home?"],"p2":["Please tell me about your house."],"p3":["Why is it important to keep your house clean?","Do you prefer living in a house or an apartment?","What would your dream house be like?","How do you help your family at home?"],"sample":"Sample 1 – My house in a town:\n\nI live in a small but comfortable house with my family in a quiet street near the town centre. Our house has a living room, a kitchen, two bedrooms and a bathroom. In the living room there is a sofa, a small table and a TV where we sit together in the evening. My favourite room is my bedroom because I can study and relax there. I share the house with my parents and my younger brother. At home I usually do homework, read books, watch TV and sometimes play games with my brother. It is very important to keep the house clean so that everyone is healthy and happy. We sweep the floor, wash the dishes and put things in the right place. My dream town house would be a little bigger, with a small balcony and a study room full of books.\n\nSample 2 – My house in the countryside:\n\nI live in a simple house in the countryside, in a small village with rice fields around. Our house has a tiled roof and a large yard in front where children can play and my family can dry rice or corn. Inside the house there is a living room, a kitchen and two or three bedrooms. My favourite place is the yard because I can ride my bike, play with my cousins and help my parents with outdoor work. I live with my grandparents, my parents and my brother, so the house is always busy and warm. At home I usually feed the chickens, water the vegetables and sweep the yard. Keeping the house and yard clean is important because there is a lot of dust from the road. In the future I would like to plant more trees and flowers around my countryside house to make it greener and more beautiful."},
+          {"id":"g6_my_friends","name":"My Friends","vn":"Những người bạn của em","p1":["Who is your best friend?","How did you meet your best friend?","What do you and your friends usually do together?","What do you like about your friends?","How often do you see your friends?"],"p2":["Please tell me about your friends."],"p3":["What makes a good friend?","Do you think it is important to have many friends?","How do you help your friends when they have a problem?","What activities help students make new friends?"],"sample":"I am lucky because I have some good friends at school. My best friend is the same age as me and we are in the same class. We first met in Grade 1 when we sat next to each other. We usually study together, play games at break time and talk about our hobbies. I like my friends because they are friendly, honest and funny. We often help one another with homework and share snacks. I see my friends every day at school and sometimes at the weekend. A good friend is someone who listens to you, keeps your secrets and stays with you when you are sad. I think it is not necessary to have many friends, but it is important to have some true friends. When my friends have a problem, I listen to them and try to give simple advice. School clubs, group projects and sports activities help students make new friends."},
+          {"id":"g6_my_neighbourhood","name":"My Neighbourhood","vn":"Khu dân cư của em","p1":["Do you live in the countryside or the city?","What is your neighbourhood like?","What places are near your house?","Who do you often meet in your neighbourhood?","What do you like most about your neighbourhood?"],"p2":["Please tell me about your neighbourhood."],"p3":["What makes a neighbourhood a good place to live?","Should students help keep their neighbourhood clean?","How can people make a neighbourhood safer?","What changes would you like to see in your neighbourhood?"],"sample":"Sample 1 – My neighbourhood in a town:\n\nI live in a small neighbourhood on the edge of a town. It is not very crowded, and there are many trees along the streets. Near my house there is a market, a small park, a pharmacy and a grocery store. I often meet neighbours when I go to the shop or ride my bike around. People in my neighbourhood are friendly and helpful. I like my neighbourhood because it is safe and quiet. A good neighbourhood should be clean, have good roads and kind people. Students should help keep their neighbourhood clean by not throwing rubbish on the street, joining clean-up days and reminding others to protect the environment. To make the area safer, people can follow traffic rules, use lights at night and watch out for strangers. In the future I would like to see more green trees, a bigger playground and better sidewalks for children to walk and play.\n\nSample 2 – My neighbourhood in the countryside:\n\nI live in a small village in the countryside. My neighbourhood is a quiet hamlet with simple houses and friendly neighbours. Around my home there are rice fields, gardens and small dirt roads instead of big streets. Near my house there is a village well, a small shop and a communal house where people meet on special days. I often see farmers working on the fields and children playing games in the yard. I like my neighbourhood because the air is fresh and people know each other very well. A good countryside neighbourhood should be clean, peaceful and safe for children. Students can help by keeping the lane in front of their house tidy, not throwing rubbish into the canal and joining village clean-up days. In the future I would like to have more trees along the village road and maybe a small playground for children in my hamlet."},
+          {"id":"g6_natural_wonders","name":"Natural Wonders of Viet Nam","vn":"Các kỳ quan thiên nhiên của Việt Nam","p1":["Have you ever visited a natural wonder?","What natural wonder in Viet Nam do you know?","Which natural place would you like to visit?","Who would you go with to visit a natural wonder?","How do you feel when visiting beautiful places?"],"p2":["Please tell me about a natural wonder in Viet Nam."],"p3":["Why should we protect natural wonders?","How can tourism affect natural places?","What can students do to promote Viet Nam's natural wonders?","What natural wonder would you like to explore in the future?"],"sample":"Viet Nam has many beautiful natural wonders that attract visitors from all over the world. One famous place is Ha Long Bay, with thousands of limestone islands rising from the blue sea. Another beautiful place is Phong Nha Cave with long caves and strange rock shapes. I have not visited many natural wonders yet, but I really want to go to Ha Long Bay with my family or close friends. When I visit beautiful places, I feel relaxed, happy and proud of my country. We should protect natural wonders because they are part of our national heritage. Too many tourists, rubbish and pollution can damage the environment. Students can help by not throwing trash, joining campaigns to protect nature and sharing photos of Viet Nam's beauty in a respectful way. In the future I would like to explore more natural wonders to learn about nature and take nice pictures."},
+          {"id":"g6_our_tet_holiday","name":"Our Tet Holiday","vn":"Kỳ nghỉ Tết của chúng tôi","p1":["What do you usually do during Tet?","What food do you eat at Tet?","Who do you visit during Tet?","What activities do you enjoy most at Tet?","What do you like getting at Tet?"],"p2":["Please tell me about your Tet holiday."],"p3":["Why is Tet important in Viet Nam?","How do people prepare for Tet?","What customs should children follow at Tet?","How can we keep Tet traditions alive?"],"sample":"Tet is my favourite holiday in Viet Nam because it is a time for family and new beginnings. Before Tet, people clean the house, decorate it with flowers and buy new clothes. During Tet I usually help my parents prepare food and visit my relatives. We eat traditional dishes such as sticky rice cake, boiled chicken and pickled vegetables. I often visit my grandparents, aunts and uncles to wish them good health. The activities I enjoy most at Tet are receiving lucky money, watching fireworks and playing games with my cousins. Tet is very important in Viet Nam because families come together and people remember their ancestors. Children should follow customs such as greeting elders politely, speaking nicely and wearing clean clothes. To keep Tet traditions alive, we need to teach young people about the meaning of Tet and continue beautiful customs like family meals and visiting relatives."},
+          {"id":"g6_television","name":"Television","vn":"Truyền hình","p1":["How often do you watch TV?","What is your favorite TV programme?","Who do you usually watch TV with?","How many hours a day do you watch TV?","What do you learn from TV?"],"p2":["Please tell me about your TV habits."],"p3":["Is watching TV good for students? Why?","What kinds of programmes should students watch?","How can we use TV time wisely?","Do you think TV will change in the future?"],"sample":"I usually watch TV for about one or two hours a day, mostly in the evening after I finish my homework. My favourite TV programme is an educational show for children because I can learn new things in a fun way. I often watch TV with my family in the living room. From television I learn about the world, science, animals and other countries. Watching TV can be good for students if they choose the right programmes, such as news for children, science shows or English programmes. Students should avoid watching violent or scary films. We need to use TV time wisely by making a plan and not watching too long, so it does not affect our eyes and sleep. In the future television may be more modern, with better pictures and more interactive programmes, but I think reading books and doing outdoor activities will still be important."},
+          {"id":"g6_sports_games","name":"Sports and Games","vn":"Thể thao và trò chơi","p1":["What sports do you like?","How often do you play sports?","Who do you play sports with?","What game do you enjoy most?","Do you often watch sports on TV?"],"p2":["Please tell me about your favorite sport or game."],"p3":["Why are sports important for students?","What sports help you stay healthy?","Should students play sports every day?","What new sport would you like to try?"],"sample":"Sports and games are an important part of my life. I like playing football and badminton because they are fun and help me keep fit. I usually play sports two or three times a week with my classmates after school or at the weekend. Sometimes I also watch sports matches on TV with my father, especially football matches. My favourite game is football because I can run, pass the ball and work in a team. Sports are important for students because they make our bodies strong, reduce stress and teach us teamwork and fair play. Some sports that help us stay healthy are swimming, running and cycling. I think students should play sports every day, even for a short time. In the future I would like to try other sports such as basketball or table tennis to have more experiences and make new friends."},
+          {"id":"g6_cities_world","name":"Cities of the World","vn":"Các thành phố trên thế giới","p1":["What city do you live in?","What cities do you know around the world?","Which city would you like to visit?","Who would you travel with?","What do you like doing when visiting a city?"],"p2":["Please tell me about a city you know."],"p3":["What makes a city beautiful?","How can cities become cleaner?","Why do people like living in big cities?","What city would you like to explore in the future?"],"sample":"I live in a small city in Viet Nam, but I also know some famous cities around the world such as London, Paris, Tokyo and New York from books and television. If I could choose one city to visit, I would like to go to Tokyo because it looks modern, clean and full of interesting technology. I would travel with my family so that we can enjoy the trip together. When visiting a city, I like walking around, trying local food, taking photos and visiting museums or parks. A beautiful city usually has clean streets, green parks, old and modern buildings and polite people. Cities can become cleaner if people use public transport, throw rubbish in the right place and plant more trees. Many people enjoy living in big cities because there are more schools, jobs and entertainment. In the future I hope to explore more cities to learn about different cultures."},
+          {"id":"g6_houses_future","name":"Our Houses in the Future","vn":"Ngôi nhà tương lai của chúng ta","p1":["What is your house like now?","What do you want your future house to have?","Where would you like your future house to be?","Who would you live with in the future?","What technology do you want in your future house?"],"p2":["Please tell me about your future house."],"p3":["Why do people want modern houses?","How can smart houses help people?","What will houses look like in the future?","What future home invention would you like to create?"],"sample":"My house now is simple, with a few rooms and basic furniture, but it is warm and full of love. In the future I would like my house to be more modern and comfortable. I want it to have a bright living room, a study room with many books and maybe a small garden with flowers and vegetables. I would like my future house to be near a school or park and in a quiet area. I hope to live with my family so that we can support each other. In my future house I want some smart technology, for example lights that turn off automatically, a machine that cleans the floor and maybe a small robot that helps with housework. People want modern houses because they save time and make life easier. In the future houses may have solar panels, smart doors and better designs to protect the environment."},
+          {"id":"g6_our_greener_world","name":"Our Greener World","vn":"Thế giới xanh hơn của chúng ta","p1":["What do you do to help the environment?","Do you recycle at home?","What things do you reuse?","Who teaches you about protecting the environment?","What green activities do you enjoy?"],"p2":["Please tell me about ways to make the world greener."],"p3":["Why is it important to protect the environment?","What can students do to save energy?","How can we reduce pollution?","What green habit would you like to start?"],"sample":"I think everyone can do something to make the world greener. At home I try to turn off lights and fans when I do not use them, and I close the tap carefully to save water. My family sometimes recycles plastic bottles and paper, and we reuse old bags when we go to the market. I also keep my school desk clean and put rubbish into the bin. My teachers and parents teach me about protecting the environment and explain why it is important. Green activities I enjoy are planting trees, growing small plants in pots and joining clean-up days at school. Protecting the environment is important because we need clean air, water and land to live. Students can save energy by switching off electrical devices, walking or cycling for short distances and using both sides of paper. In the future I would like to start a habit of bringing my own bottle and reusable bag everywhere."},
+          {"id":"g6_robots","name":"Robots","vn":"Người máy / Rô-bốt","p1":["Have you ever seen a robot?","What can robots do?","What type of robot would you like to have?","How often do you use technology?","What do you want a robot to help you with?"],"p2":["Please tell me about robots in the future."],"p3":["How can robots help people?","Will robots be important in the future?","What are the good things about robots?","What should students learn if they want to build robots?"],"sample":"I have seen robots in cartoons, on the Internet and sometimes in exhibitions. Robots can do many things such as cleaning the floor, cooking simple food, helping in factories and even playing with children. I would like to have a small robot that can help me do homework, remind me of my timetable and tidy my bedroom. I use technology every day when I study on the computer, use a smartphone or watch TV. In the future robots can help people by doing dangerous or boring jobs, like working in space or in deep water. Robots will probably be very important, but we still need humans to control them and make good decisions. The good things about robots are that they do not get tired and can work very exactly. Students who want to build robots should learn science, mathematics, programming and practice solving problems in a creative way."}
+        ],
+        7: [
+          {"id":"g7_hobbies","name":"Hobbies","vn":"Sở thích","p1":["What is your favorite hobby?","When did you start this hobby?","How often do you do your hobby?","Who do you share your hobby with?","Why do you like this hobby?"],"p2":["Please tell me about your hobbies."],"p3":["Why are hobbies important for students?","Do you prefer indoor or outdoor hobbies?","How can hobbies help you relax?","What new hobby would you like to try in the future?"],"sample":"My favorite hobby is reading books. I started this hobby when I was in primary school. I read almost every day, especially before bedtime. I share my hobby with my best friend because we often exchange books. I like reading because it helps me relax and learn new things. Hobbies are important for students because they help reduce stress and develop creativity. I prefer indoor hobbies like reading and drawing. Hobbies can help you relax by taking your mind off schoolwork. In the future, I would like to try photography or gardening as a new hobby. These activities would help me appreciate nature and become more creative."},
+          {"id":"g7_healthy_living","name":"Healthy Living","vn":"Sống lành mạnh","p1":["What healthy foods do you like eating?","How often do you exercise?","How many hours do you sleep every day?","What do you do to stay healthy?","Who teaches you about healthy living?"],"p2":["Please tell me about healthy living."],"p3":["Why is a healthy lifestyle important?","Should students play sports every day?","How can students avoid unhealthy habits?","What healthy change would you like to make?"],"sample":"I try to maintain a healthy lifestyle by eating fruits and vegetables every day. I exercise three times a week, usually playing badminton or jogging. I sleep about 8 hours each night. To stay healthy, I also drink plenty of water and avoid junk food. My parents and PE teacher teach me about healthy living. A healthy lifestyle is important because it gives us energy and prevents diseases. Students should play sports regularly but not necessarily every day. To avoid unhealthy habits, students should limit screen time and choose healthy snacks. I would like to start eating more home-cooked meals instead of instant noodles."},
+          {"id":"g7_community_service","name":"Community Service","vn":"Dịch vụ cộng đồng","p1":["Have you ever joined community service?","What activities do you like doing to help others?","Who do you usually help in your community?","How often do you join volunteer work?","How do you feel when helping people?"],"p2":["Please tell me about community service."],"p3":["Why is community service important?","How can students help their community?","What problems can community service solve?","What volunteer activity would you like to try?"],"sample":"Yes, I have joined community service at my school. I like helping clean the school garden and visiting elderly people. I usually help my neighbors and younger students. I join volunteer work about once a month. I feel happy and useful when helping people. Community service is important because it builds a caring community. Students can help by picking up litter, tutoring younger kids, or organizing charity events. Community service can solve problems like environmental pollution and loneliness. In the future, I would like to try teaching English to children in rural areas."},
+          {"id":"g7_music_and_arts","name":"Music and Arts","vn":"Âm nhạc và Nghệ thuật","p1":["What kind of music do you like?","Who is your favorite singer?","Do you like drawing or painting?","What musical instrument do you want to learn?","How often do you listen to music?"],"p2":["Please tell me about music and arts in your life."],"p3":["Why is music important for students?","Do you think art helps people relax?","How can students learn more about music or arts?","What art activity would you like to try?"],"sample":"I like pop music and Vietnamese traditional music. My favorite singer is Son Tung M-TP. Yes, I like drawing, especially landscapes. I want to learn to play the guitar. I listen to music every day while studying or relaxing. Music is important for students because it improves mood and concentration. Yes, art definitely helps people relax by expressing emotions. Students can learn more by joining clubs, watching tutorials, or visiting museums. I would like to try watercolor painting or pottery making in the future."},
+          {"id":"g7_food_and_drink","name":"Food and Drink","vn":"Đồ ăn và Đồ uống","p1":["What food do you like the most?","What drink do you like best?","Who cooks in your family?","How often do you eat out?","Do you like trying new food?"],"p2":["Please tell me about the food and drinks you enjoy."],"p3":["Why is it important to eat healthy food?","Should students drink more water?","How can we avoid eating too much fast food?","What new dish would you like to try?"],"sample":"My favorite food is pho, a traditional Vietnamese noodle soup. I like orange juice best. My mother cooks most meals in our family. We eat out about once a week. Yes, I enjoy trying new foods from different cultures. Eating healthy food is important for growth and brain development. Yes, students should drink more water instead of sugary drinks. We can avoid fast food by preparing home meals and eating regular meals. I would like to try sushi or pizza, which I've seen in movies."},
+          {"id":"g7_a_visit_to_a_school","name":"A Visit to a School","vn":"Một chuyến thăm đến một ngôi trường","p1":["Have you ever visited another school?","Who did you visit the school with?","What did you like most at the school you visited?","What activities did you do there?","Would you like to visit it again?"],"p2":["Please tell me about a school visit."],"p3":["Why are school visits useful?","What can students learn from visiting other schools?","How do school visits help students make friends?","What school would you like to visit in the future?"],"sample":"Yes, I visited a sister school last year. I went with my classmates and teacher. I liked their modern library the most. We attended an English class and played games with their students. Yes, I would like to visit again. School visits are useful for learning different teaching methods. Students can learn about different school facilities and activities. School visits help make friends through shared activities. I would like to visit a school in the city to see how different it is from my rural school."},
+          {"id":"g7_traffic","name":"Traffic","vn":"Giao thông","p1":["How do you go to school?","How long does it take to go to school?","Who do you usually travel with?","What transport do you like the most?","What traffic problems do you often see?"],"p2":["Please tell me about traffic in your area."],"p3":["Why should students follow traffic rules?","How can we make the streets safer?","What is the best way to reduce traffic jams?","What transport will be popular in the future?"],"sample":"I go to school by bicycle. It takes about 15 minutes. I usually travel with my friends. I like bicycles because they are healthy and environmentally friendly. I often see traffic jams near my school. Students should follow traffic rules for their safety and others'. We can make streets safer by using crosswalks and obeying traffic lights. The best way to reduce traffic jams is to use public transport or bicycles. I think electric scooters and smart cars will be popular in the future."},
+          {"id":"g7_films","name":"Films","vn":"Phim ảnh","p1":["What kind of films do you like?","Who is your favorite actor or actress?","How often do you watch films?","What film did you watch recently?","Do you prefer watching films at home or in the cinema?"],"p2":["Please tell me about your favorite film."],"p3":["Why do people enjoy watching films?","What can students learn from films?","How can films help you relax?","What film would you like to watch next?"],"sample":"I like animated films and comedies. My favorite actress is Ngo Thanh Van. I watch films about twice a month. Recently I watched 'Kung Fu Panda'. I prefer watching films at home because it's more comfortable. People enjoy films for entertainment and escape from reality. Students can learn English, history, and moral lessons from films. Films help you relax by telling interesting stories. I would like to watch a science fiction film about space exploration next."},
+          {"id":"g7_festivals_around_the_world","name":"Festivals Around the World","vn":"Các lễ hội trên thế giới","p1":["What festival do you like most?","How do you celebrate it?","Who do you celebrate the festival with?","Have you ever joined a festival in another place?","What festival would you like to learn more about?"],"p2":["Please tell me about a festival you know."],"p3":["Why are festivals important in our lives?","What can students learn from festivals?","How can festivals bring people together?","What festival would you like to join in the future?"],"sample":"My favorite festival is Mid-Autumn Festival. I celebrate it by carrying lanterns and eating mooncakes. I celebrate with my family and neighbors. No, I haven't joined festivals in other places yet. I would like to learn more about Christmas. Festivals are important because they preserve cultural traditions. Students can learn about different cultures and histories. Festivals bring people together through shared activities and joy. I would like to join the Lantern Festival in Hoi An in the future."},
+          {"id":"g7_energy_sources","name":"Energy Sources","vn":"Các nguồn năng lượng","p1":["What kind of energy do you know?","What energy is used in your home?","Do you try to save energy?","Who teaches you about saving energy?","What energy source do you want to learn more about?"],"p2":["Please tell me about different energy sources."],"p3":["Why is saving energy important?","Should students learn about renewable energy?","How can we use energy more carefully?","What energy source will be popular in the future?"],"sample":"I know solar, wind, water, and fossil fuel energy. My home uses electricity from the national grid. Yes, I turn off lights when not in use. My science teacher teaches about saving energy. I want to learn more about solar energy. Saving energy is important to protect the environment and save money. Yes, students should learn about renewable energy for a sustainable future. We can use energy carefully by using energy-efficient appliances. I think solar energy will be very popular because it's clean and abundant."},
+          {"id":"g7_travelling_in_the_future","name":"Travelling in the Future","vn":"Di chuyển/Đi lại trong tương lai","p1":["What means of transport do you use every day?","How do you usually go to school?","What vehicle do you like the most?","Who do you often travel with?","What problem do you usually see with transport today?"],"p2":["Please tell me about future means of transport."],"p3":["How will transport be different in the future?","Do you think future transport will be safer? Why or why not?","What new means of transport would you like to try in the future?","How can future transport help protect the environment?"],"sample":"I use a bicycle every day. I usually go to school by bike. I like bicycles because they don't pollute. I often travel with my family. I usually see traffic accidents and pollution. Future transport will be faster, smarter, and greener. Yes, future transport will be safer with automatic systems and better materials. I would like to try flying cars or hyperloop trains. Future transport can protect the environment by using clean energy and reducing emissions."},
+          {"id":"g7_english_speaking_countries","name":"English-Speaking Countries","vn":"Các nước nói tiếng Anh","p1":["What English-speaking country do you know?","Which English-speaking country would you like to visit?","What food or culture do you know from that country?","Who would you go there with?","Why do you want to visit that country?"],"p2":["Please tell me about an English-speaking country you know."],"p3":["Why is it useful to learn about English-speaking countries?","How can students learn more about these countries?","What differences do you know between English-speaking countries?","What country would you like to explore more?"],"sample":"I know the USA, UK, Australia, and Canada. I would like to visit Australia. I know about hamburgers from the USA and kangaroos from Australia. I would go with my family. I want to visit because of the beautiful nature and friendly people. Learning about English-speaking countries helps understand the language better. Students can learn through books, films, and cultural exchange programs. Differences include accents, food, weather, and customs. I would like to explore Canada because of its natural beauty and multicultural cities."}
+        ]
+      };
+
+      const PART_NAME = { 1: "Phần 1: hỏi đáp", 2: "Phần 2: nói theo chủ đề", 3: "Phần 3: thảo luận" };
+      const CRITERIA = [["pronunciation", "Phát âm"], ["fluency", "Trôi chảy"], ["grammar", "Ngữ pháp"], ["vocabulary", "Từ vựng"], ["relevance", "Đúng ý"]];
+      const ERRORS = {
+        het_lan: "Hôm nay con đã nộp đủ 2 lần rồi. Mai con nộp tiếp nhé.",
+        het_luot: "Hôm nay đã hết lượt chấm miễn phí. Lượt mới có lại lúc 7 giờ sáng mai.",
+        ban: "Máy chấm đang đông. Con đợi khoảng 1 phút rồi bấm lại nhé.",
+        mang: "Mạng yếu nên chưa chấm xong. Con bấm lại nhé, câu nào nghe rồi không phải chờ lại.",
+        loi: "Máy chấm gặp lỗi. Con bấm lại nhé, nếu vẫn lỗi thì báo thầy cô."
+      };
+
+      // ===================== TIỆN ÍCH =====================
+      const byId = (id) => document.getElementById(id);
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+      const vn = (s) => esc(s).replace(/(^|[\s;(])-(?=[a-z])/g, "$1\u2011"); // giữ "-ing", "-s" không bị ngắt dòng
+      const half = (n) => Math.round(n * 2) / 2;
+      const show = (n) => String(half(n)).replace(".", ",");
+      const mmss = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+      const store = {
+        get(key, other) { try { return JSON.parse(localStorage.getItem("NTPN_" + key)) ?? other; } catch (e) { return other; } },
+        set(key, value) { try { localStorage.setItem("NTPN_" + key, JSON.stringify(value)); return true; } catch (e) { return false; } }
+      };
+      const today = () => new Date().toDateString();
+      const radio = (name) => document.querySelector(`input[name="${name}"]:checked`).value;
+      const alertBox = (id, text) => { byId(id).textContent = text; byId(id).hidden = !text; };
+
+      // ===================== ĐỀ BÀI =====================
+      // Câu 1-5 là Phần 1, câu 6 là Phần 2, câu 7-10 là Phần 3: máy chấm dựa vào số câu để biết cần nói dài bao nhiêu
+      function makeItems(t) {
+        return [
+          ...t.p1.slice(0, 5).map((q, i) => ({ n: i + 1, part: 1, q })),
+          ...t.p2.slice(0, 1).map((q) => ({ n: 6, part: 2, q, cue: t.cue && t.cue.length ? t.cue : t.p1 })),
+          ...t.p3.slice(0, 4).map((q, i) => ({ n: i + 7, part: 3, q }))
+        ];
+      }
+
+      // Đề của thầy cô nằm trọn trong đường link, không cần máy chủ
+      function packTest(t) {
+        const bytes = new TextEncoder().encode(JSON.stringify(t));
+        return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      }
+      function unpackTest(hash) {
+        const m = /[#&]de=([\w-]+)/.exec(hash);
+        if (!m) return null;
+        try {
+          const raw = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(m[1].replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0))));
+          const list = (v, max) => (Array.isArray(v) ? v : []).map((s) => String(s).trim().slice(0, 250)).filter(Boolean).slice(0, max);
+          const t = { id: "de_" + m[1].slice(0, 40), given: true, name: String(raw.t || "Đề của thầy cô").slice(0, 80), grade: COURSES[raw.g] ? Number(raw.g) : 7,
+            p1: list(raw.a, 5), p2: list(raw.b, 1), p3: list(raw.c, 4), cue: list(raw.d, 5), mode: raw.m === "practice" ? "practice" : "exam" };
+          return makeItems(t).length ? t : null;
+        } catch (e) { return null; }
+      }
+
+      // ===================== CHUYỂN MÀN HÌNH =====================
+      let view = "home";
+      function go(name) {
+        view = name;
+        document.querySelectorAll("main > .view").forEach((v) => { v.hidden = v.id !== "v-" + name; });
+        document.querySelectorAll("#nav button").forEach((b) => {
+          const on = b.dataset.go === name;
+          if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+        });
+        stopPlaying();
+        if (name === "home") renderHome();
+        if (name === "history") renderHistory();
+        if (!["check", "room"].includes(name)) closeMic();
+        scrollTo(0, 0);
+      }
+      const unsaved = () => run && run.clips.size && !run.done; // đang có bài chưa chấm, chưa nộp
+      byId("nav").addEventListener("click", (e) => {
+        const to = e.target.dataset.go;
+        if (to && leaveRun()) go(to);
+      });
+      function leaveRun() {
+        if (run && run.sending) { alert("Bài của con đang được gửi. Con đợi một chút nhé."); return false; }
+        if ((unsaved() || rec) && !confirm("Con đang làm dở bài này. Rời đi thì phần đã nói sẽ mất. Con vẫn muốn rời chứ?")) return false;
+        endTurn(); run = null;
+        return true;
+      }
+      addEventListener("beforeunload", (e) => { if (unsaved()) { e.preventDefault(); e.returnValue = ""; } });
+
+      // ===================== TRANG GIÁO TRÌNH =====================
+      const saved = store.get("who", {});
+      let grade = COURSES[saved.grade] ? saved.grade : 7;
+      let given = unpackTest(location.hash);
+      if (given) grade = given.grade;
+      byId("name").value = saved.name || ""; byId("cls").value = saved.cls || "";
+      const student = () => ({ ten: byId("name").value.trim(), lop: byId("cls").value.trim() });
+      const whoKey = () => { const w = student(); return [w.lop, w.ten].join("|").toLowerCase().replace(/\s+/g, " "); };
+      byId("grades").innerHTML = Object.keys(COURSES).map((g) => `<label><input type="radio" name="grade" value="${g}"${g == grade ? " checked" : ""} /><span>Lớp ${g}</span></label>`).join("");
+      // Nghe "input" chứ không nghe "change": change nổ đúng lúc bấm nút, danh sách vẽ lại làm mất cú bấm
+      byId("v-home").addEventListener("input", () => {
+        grade = Number(radio("grade"));
+        store.set("who", { name: byId("name").value.trim(), cls: byId("cls").value.trim(), grade });
+        alertBox("homeNote", "");
+        renderHome();
+      });
+      addEventListener("hashchange", () => {
+        const t = unpackTest(location.hash);
+        if (!t || !leaveRun()) return;
+        setGiven(t); go("home");
+      });
+      function setGiven(t) {
+        given = t; grade = t.grade;
+        document.querySelector(`input[name="grade"][value="${grade}"]`).checked = true;
+      }
+
+      const myHistory = () => store.get("history", []).filter((h) => h.key === whoKey());
+      function renderHome() {
+        const past = myHistory();
+        const best = (id) => {
+          const s = past.filter((h) => h.id === id).map((h) => h.total);
+          return s.length ? `Cao nhất <b class="num">${show(Math.max(...s))}</b>` : "";
+        };
+        byId("given").hidden = !given;
+        if (given) {
+          const n = makeItems(given).length;
+          byId("given").innerHTML = `<div><p class="soft small">Thầy cô giao bài</p><h2>${esc(given.name)}</h2>
+            <p class="soft small">${n} câu, ${given.mode === "exam" ? "thi có tính giờ" : "luyện tập"}. ${best(given.id)}</p></div>
+            <button class="btn go" type="button" data-open="given" data-mode="${given.mode}">Làm bài được giao</button>`;
+        }
+        byId("units").innerHTML = COURSES[grade].map((t, i) => `<li>
+          <span class="no num">${i + 1}</span>
+          <div><div class="name" lang="en">${esc(t.name)}</div><div class="soft small">${esc(t.vn)}</div></div>
+          <span class="best">${best(t.id)}</span>
+          <div class="row acts"><button class="btn slim" type="button" data-open="${t.id}" data-mode="practice">Luyện tập</button>
+          <button class="btn slim" type="button" data-open="${t.id}" data-mode="exam">Thi thử</button></div></li>`).join("");
+      }
+      byId("v-home").addEventListener("click", (e) => {
+        const b = e.target.closest("[data-open]");
+        if (!b) return;
+        const w = student();
+        if (!w.ten || !w.lop) {
+          alertBox("homeNote", "Con điền Họ và tên, Lớp trước nhé.");
+          byId(w.ten ? "cls" : "name").focus();
+          return;
+        }
+        openTest(b.dataset.open === "given" ? given : { ...COURSES[grade].find((t) => t.id === b.dataset.open), grade }, b.dataset.mode);
+      });
+
+      // ===================== SẴN SÀNG: CHỌN GIÁO VIÊN, THỬ MICRO =====================
+      let chosen = null; // { test, mode }
+      document.querySelectorAll("#miniTeacher, #bigTeacher").forEach((el) => el.append(byId("teacherSvg").content.cloneNode(true)));
+      const setTeacher = (t) => { document.body.dataset.teacher = t; document.querySelector(`input[name="teacher"][value="${t}"]`).checked = true; };
+      setTeacher(store.get("teacher", "anna") === "ben" ? "ben" : "anna");
+      document.querySelectorAll('input[name="teacher"]').forEach((r) => r.addEventListener("change", () => {
+        setTeacher(r.value); store.set("teacher", r.value);
+        speak(r.value === "ben" ? "Hello, I'm Ben. Nice to meet you." : "Hello, I'm Anna. Nice to meet you.", byId("miniTeacher"));
+      }));
+
+      function openTest(test, mode) {
+        chosen = { test, mode };
+        const items = makeItems(test), exam = mode === "exam";
+        byId("checkTitle").textContent = (exam ? "Thi thử: " : "Luyện tập: ") + test.name;
+        byId("checkSub").textContent = `Lớp ${test.grade}, ${items.length} câu hỏi`;
+        byId("partPick").hidden = exam || new Set(items.map((x) => x.part)).size < 2;
+        document.querySelectorAll('input[name="part"]').forEach((r) => {
+          r.checked = r.value === "0";
+          r.parentElement.hidden = r.value !== "0" && !items.some((x) => x.part === Number(r.value));
+        });
+        byId("startBtn").textContent = exam ? "Bắt đầu thi" : "Vào học";
+        byId("rules").innerHTML = (exam ? [
+          `Giáo viên hỏi xong là máy tự ghi âm. Mỗi câu Phần 1 có ${ANSWER_SECONDS[1]} giây, Phần 3 có ${ANSWER_SECONDS[3]} giây.`,
+          `Phần 2 có ${PREP_SECONDS} giây chuẩn bị rồi nói tối đa ${ANSWER_SECONDS[2] / 60} phút.`,
+          `Mỗi câu hỏi được nghe lại ${REPLAYS} lần. Nói xong con bấm "Hoàn thành".`,
+          "Mỗi ngày con nộp bài được 2 lần, tính chung với app luyện nói."
+        ] : [
+          "Con nghe câu hỏi, bấm \"Bắt đầu nói\" khi đã sẵn sàng.",
+          "Nói xong con nghe lại, xem máy sửa lỗi, rồi nói lại câu đó nếu muốn.",
+          `Mỗi ngày máy chấm được ${PRACTICE_PER_DAY} câu luyện tập. Bài luyện không gửi cho thầy cô.`
+        ]).map((t) => `<li>${t}</li>`).join("");
+        alertBox("micNote", ""); byId("micPlay").hidden = true;
+        go("check");
+      }
+
+      let stream = null, audioCtx = null, analyser = null, meter = 0, wakeLock = null;
+      async function openMic() {
+        if (stream && stream.getAudioTracks().some((t) => t.readyState === "live")) return stream;
+        if (!navigator.mediaDevices || !window.MediaRecorder) throw Object.assign(new Error("no mic api"), { name: "NoApi" });
+        stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+        try {
+          audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+          if (audioCtx.state === "suspended") audioCtx.resume();
+          analyser = audioCtx.createAnalyser(); analyser.fftSize = 1024;
+          audioCtx.createMediaStreamSource(stream).connect(analyser);
+        } catch (e) { analyser = null; } // không vẽ được sóng thì vẫn ghi âm được
+        return stream;
+      }
+      function closeMic() {
+        cancelAnimationFrame(meter);
+        if (stream) stream.getTracks().forEach((t) => t.stop());
+        stream = null; analyser = null;
+        if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+      }
+      const micError = (e) => ({
+        NotAllowedError: "Micro đang bị chặn. Con bấm biểu tượng ổ khóa cạnh địa chỉ trang, cho phép Micro, rồi tải lại trang.",
+        NotFoundError: "Máy chưa có micro. Con cắm tai nghe có micro rồi thử lại nhé.",
+        NotReadableError: "Ứng dụng khác đang dùng micro. Con tắt ứng dụng đó rồi thử lại nhé.",
+        NoApi: "Trình duyệt này không ghi âm được. Con mở trang bằng Chrome hoặc Safari nhé."
+      })[e && e.name] || "Chưa bật được micro. Con tải lại trang rồi thử lại nhé.";
+
+      function drawWave(canvas) {
+        cancelAnimationFrame(meter);
+        const c = canvas.getContext("2d"), W = canvas.width, H = canvas.height, bars = Math.floor(W / 12);
+        const levels = new Array(bars).fill(0), data = new Uint8Array(1024);
+        let last = 0;
+        const frame = (t) => {
+          meter = requestAnimationFrame(frame);
+          if (t - last < 55) return;
+          last = t;
+          let peak = 0;
+          if (analyser) { analyser.getByteTimeDomainData(data); for (const v of data) peak = Math.max(peak, Math.abs(v - 128) / 128); }
+          levels.push(Math.min(1, peak * 1.8)); levels.shift();
+          c.clearRect(0, 0, W, H); c.fillStyle = "#f4f7f2";
+          levels.forEach((v, i) => { const h = Math.max(4, v * (H - 12)); c.fillRect(i * 12 + 3, (H - h) / 2, 6, h); });
+        };
+        meter = requestAnimationFrame(frame);
+      }
+
+      const pickMime = () => ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"]
+        .find((t) => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } });
+      // Ghi một đoạn. stop(true) trả về Blob, stop(false) bỏ đi
+      function recordClip() {
+        const mime = pickMime(), parts = [], startedAt = Date.now();
+        const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+        rec.ondataavailable = (e) => { if (e.data && e.data.size) parts.push(e.data); };
+        const ended = new Promise((ok) => { rec.onstop = ok; });
+        rec.start();
+        return {
+          seconds: () => (Date.now() - startedAt) / 1000,
+          async stop(keep) {
+            if (rec.state !== "inactive") rec.stop();
+            await ended;
+            return keep && parts.length ? new Blob(parts, { type: rec.mimeType || mime || "" }) : null;
+          }
+        };
+      }
+
+      let testingMic = false;
+      byId("micBtn").addEventListener("click", async () => {
+        if (testingMic) return;
+        testingMic = true;
+        const label = byId("micBtn").querySelector("span");
+        alertBox("micNote", ""); byId("micPlay").hidden = true; stopPlaying();
+        try {
+          await openMic();
+          drawWave(byId("micWave"));
+          const clip = recordClip();
+          for (let s = 4; s > 0; s--) { label.textContent = `Đang ghi, còn ${s} giây`; await sleep(1000); }
+          const blob = await clip.stop(true);
+          if (view !== "check") return;
+          const { audio } = await prepareAudio({ blob });
+          if (audio.silent) alertBox("micNote", "Máy chưa nghe thấy tiếng con. Con kiểm tra micro, nói to hơn rồi thử lại nhé.");
+          else {
+            byId("micText").textContent = "Con nghe lại xem có rõ không. Rõ rồi thì bắt đầu nhé.";
+            byId("micPlay").src = URL.createObjectURL(blob); byId("micPlay").hidden = false;
+            byId("micPlay").play().catch(() => {});
+          }
+        } catch (e) { console.log("Micro:", e); alertBox("micNote", micError(e)); }
+        finally { testingMic = false; label.textContent = "Thử micro lại"; }
+      });
+
+      byId("startBtn").addEventListener("click", async () => {
+        if (byId("startBtn").disabled || testingMic) return;
+        byId("startBtn").disabled = true; alertBox("micNote", ""); stopPlaying();
+        speak(" "); // iPhone chỉ cho đọc tiếng nếu lần đầu gọi ngay trong lúc bấm nút
+        try {
+          await openMic();
+          if (chosen.mode === "exam" && await turnsLeft() === 0) return alertBox("micNote", ERRORS.het_lan + " Con vẫn vào phần Luyện tập được.");
+          if (navigator.wakeLock) navigator.wakeLock.request("screen").then((w) => { wakeLock = w; }, () => {});
+          startRun();
+        } catch (e) { console.log("Micro:", e); alertBox("micNote", micError(e)); }
+        finally { byId("startBtn").disabled = false; }
+      });
+
+      // ===================== GIÁO VIÊN ĐỌC CÂU HỎI =====================
+      const synth = window.speechSynthesis;
+      let utter = null, voiceDead = !synth; // máy không có giọng đọc thì hiện chữ thay
+      if (synth) { synth.getVoices(); synth.onvoiceschanged = () => synth.getVoices(); }
+      function pickVoice() {
+        const ben = document.body.dataset.teacher === "ben", want = ben ? "en-gb" : "en-us";
+        const all = synth.getVoices().filter((v) => /^en/i.test(v.lang));
+        const same = all.filter((v) => v.lang.replace("_", "-").toLowerCase().startsWith(want));
+        const names = ben ? /daniel|ryan|george|arthur|oliver|uk english male/i : /samantha|ava|allison|aria|jenny|michelle|zira|us english/i;
+        return same.find((v) => names.test(v.name)) || same[0] || all[0] || null;
+      }
+      function speak(text, face) {
+        return new Promise((ok) => {
+          if (!synth) return ok(false);
+          synth.cancel();
+          const u = utter = new SpeechSynthesisUtterance(text), voice = pickVoice();
+          let started = false, over = false;
+          const finish = () => {
+            if (over) return;
+            over = true; clearTimeout(tooLong); clearTimeout(noStart);
+            if (face) face.classList.remove("talking");
+            ok(started);
+          };
+          u.lang = voice ? voice.lang : "en-US"; if (voice) u.voice = voice;
+          u.rate = 0.92;
+          u.onstart = () => { started = true; voiceDead = false; if (face) face.classList.add("talking"); };
+          // Kết thúc mà chưa hề đọc: máy không có giọng tiếng Anh. Bị ngắt giữa chừng thì không tính
+          u.onend = () => { if (!started && text.trim()) voiceDead = true; finish(); };
+          u.onerror = (e) => { if (!started && text.trim() && e.error && !/cancel|interrupt/.test(e.error)) voiceDead = true; finish(); };
+          const noStart = setTimeout(() => { if (!started) { if (text.trim()) voiceDead = true; synth.cancel(); finish(); } }, 3500);
+          const tooLong = setTimeout(() => { synth.cancel(); finish(); }, 6000 + text.length * 130);
+          synth.speak(u);
+        });
+      }
+
+      // ===================== PHÒNG NÓI =====================
+      let run = null, turn = 0, rec = null, ticking = 0; // turn tăng thì mọi việc của lượt cũ tự dừng
+      const face = byId("bigTeacher");
+      function startRun() {
+        const { test, mode } = chosen, part = mode === "practice" ? Number(radio("part")) : 0;
+        run = { test, mode, exam: mode === "exam", items: makeItems(test).filter((x) => !part || x.part === part), i: 0, clips: new Map(), submitId: "", result: null, done: false };
+        go("room"); ask(0);
+      }
+      function endTurn() {
+        turn++; clearInterval(ticking); ticking = 0;
+        if (synth) synth.cancel();
+        face.classList.remove("talking", "hearing");
+        if (rec) { rec.stop(false); rec = null; }
+      }
+      byId("quitBtn").addEventListener("click", () => { if (leaveRun()) go("home"); });
+
+      const item = () => run.items[run.i];
+      const buttons = (list) => {
+        byId("controls").innerHTML = list.map(([id, text, kind]) => `<button class="btn ${kind || ""}" type="button" data-do="${id}">${text}</button>`).join("");
+      };
+      function board({ state, text, cue, clock, wave }) {
+        byId("stState").textContent = state;
+        byId("stQ").textContent = text || ""; byId("stQ").hidden = !text;
+        byId("stCue").hidden = !cue;
+        if (cue) byId("stCue").innerHTML = cue.map((c) => `<li>${esc(c)}</li>`).join("");
+        byId("stClock").hidden = !clock; byId("stWave").hidden = !wave;
+        if (wave) drawWave(byId("stWave")); else cancelAnimationFrame(meter);
+      }
+      function renderSteps() {
+        byId("stepsTitle").textContent = run.test.name;
+        byId("steps").innerHTML = run.items.map((x, i) => `<li class="${i === run.i ? "now" : ""}"${i === run.i ? ' aria-current="step"' : ""}><span>Câu ${x.n}, phần ${x.part}</span>${run.clips.has(x.n) ? "<b>Đã nói</b>" : ""}</li>`).join("");
+        byId("stPart").textContent = PART_NAME[item().part];
+        byId("stNo").textContent = `Câu ${run.i + 1}/${run.items.length}`;
+      }
+      function countdown(seconds, onEnd) {
+        const end = Date.now() + seconds * 1000, clock = byId("stClock");
+        const tick = () => {
+          const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+          clock.textContent = mmss(left); clock.classList.toggle("low", left <= 10);
+          if (left <= 0) { clearInterval(ticking); ticking = 0; onEnd(); }
+        };
+        clearInterval(ticking); ticking = setInterval(tick, 200); tick();
+      }
+
+      async function ask(i, replay) {
+        endTurn();
+        const my = turn, x = (run.i = i, item());
+        if (!replay) x.replays = 0;
+        byId("feedback").innerHTML = "";
+        renderSteps();
+        const cue = x.part === 2 ? x.cue : null, seen = () => (!run.exam && x.shown) || x.part === 2 || voiceDead;
+        board({ state: "Giáo viên đang hỏi. Con nghe nhé.", text: seen() ? x.q : "", cue });
+        buttons(run.exam ? [] : [["skip", "Bỏ qua đoạn đọc"]]);
+        await speak(x.q, face);
+        if (my !== turn) return;
+        await sleep(300); // để tiếng đọc tắt hẳn rồi mới ghi, không lẫn vào bài của con
+        if (my !== turn) return;
+        waitToSpeak(x, cue, seen());
+      }
+      function waitToSpeak(x, cue, seen) {
+        const q = seen ? x.q : "";
+        if (run.exam && x.part !== 2) return record();
+        if (run.exam) {
+          board({ state: "Con chuẩn bị ý. Hết giờ là bắt đầu nói.", text: x.q, cue, clock: true });
+          buttons([["rec", "Con sẵn sàng, nói luôn", "go"]]);
+          return countdown(PREP_SECONDS, record);
+        }
+        board({ state: x.part === 2 ? "Con chuẩn bị ý, sẵn sàng thì bấm nói." : "Đến lượt con trả lời.", text: q, cue });
+        buttons([["rec", '<svg width="20" height="20"><use href="#mic"/></svg>Bắt đầu nói', "go"], ["again", "Nghe lại câu hỏi"], ...(seen ? [] : [["show", "Hiện chữ câu hỏi"]]),
+          ...(x.part === 2 && run.test.sample ? [["sample", "Xem bài mẫu"]] : []), ...(run.i + 1 < run.items.length ? [["next", "Bỏ qua câu này"]] : run.clips.size ? [["review", "Xem cả bài"]] : [])]);
+      }
+
+      function record() {
+        endTurn(); stopPlaying();
+        const x = item(), seconds = ANSWER_SECONDS[x.part], cue = x.part === 2 ? x.cue : null;
+        byId("feedback").innerHTML = "";
+        try { rec = recordClip(); } catch (e) {
+          console.log("Ghi âm:", e);
+          board({ state: "Micro vừa bị ngắt. Con bấm nút để bật lại.", text: "" });
+          return buttons([["mic", "Bật lại micro", "go"]]);
+        }
+        face.classList.add("hearing");
+        board({ state: "Đang ghi âm. Con nói đi nào.", text: !run.exam && x.shown || cue || voiceDead ? x.q : "", cue, clock: true, wave: true });
+        buttons([["stop", "Hoàn thành", "go"], ...(run.exam && (x.replays || 0) < REPLAYS && x.part !== 2 ? [["again", "Nghe lại câu hỏi"]] : [])]);
+        countdown(seconds, finish);
+      }
+
+      async function finish() { // bấm Hoàn thành hoặc hết giờ
+        if (!rec) return;
+        const r = rec, thisRun = run, x = item(); rec = null;
+        endTurn();
+        const my = turn;
+        byId("controls").innerHTML = "";
+        const blob = await r.stop(true);
+        if (run !== thisRun) return;
+        if (blob) {
+          run.clips.set(x.n, { n: x.n, blob, question: x.q, url: URL.createObjectURL(blob) });
+          run.result = null; run.submitId = "";
+          if (run.exam) gradeAhead(run, run.clips.get(x.n)); else prepareAudio(run.clips.get(x.n));
+        }
+        if (my !== turn) return;
+        renderSteps();
+        if (run.exam) return run.i + 1 < run.items.length ? ask(run.i + 1) : openReview();
+        afterAnswer(x);
+      }
+
+      // Luyện tập: nói xong thì nghe lại, chấm ngay câu đó, nói lại hoặc đi tiếp
+      function afterAnswer(x) {
+        const clip = run.clips.get(x.n), last = run.i + 1 >= run.items.length;
+        board({ state: "Con nghe lại câu trả lời của mình.", text: x.q });
+        buttons([...(clip && !clip.note ? [["grade", "Chấm câu này", "go"]] : []), ["redo", "Nói lại câu này"], last ? ["review", "Xem cả bài", clip && clip.note ? "go" : ""] : ["next", "Câu tiếp theo", clip && clip.note ? "go" : ""]]);
+        byId("feedback").innerHTML = clip ? `<div class="sheet" style="margin-top:14px"><audio controls src="${clip.url}"></audio><div id="oneNote">${clip.note ? answerHtml(clip) : ""}</div></div>` : "";
+      }
+      async function gradeOne(x) {
+        const thisRun = run, clip = run.clips.get(x.n), box = byId("oneNote");
+        const say = (text, bad) => { if (box.isConnected) box.innerHTML = `<p class="alert ${bad ? "bad" : ""}" role="status">${text}</p>`; };
+        const btn = byId("controls").querySelector('[data-do="grade"]');
+        if (!clip.heard && practiceLeft() < 1) return say(`Hôm nay con đã chấm đủ ${PRACTICE_PER_DAY} câu luyện tập. Con vẫn nói và nghe lại được, mai chấm tiếp nhé.`, true);
+        btn.disabled = true; say("Máy đang nghe và tìm lỗi, con chờ vài giây nhé.");
+        try {
+          await hear(run, clip);
+          if (!clip.heard || !clip.heard.text) return say("Máy chưa nghe rõ câu này. Con nói to hơn rồi thử lại nhé.", true);
+          const kq = await post("/cham", JSON.stringify({ khoi: thisRun.test.grade, topic: thisRun.test.name, only: "answers", items: [toItem(clip, true)] }), 90);
+          clip.note = kq.answers[0];
+          if (run === thisRun && item() === x && run.clips.get(x.n) === clip && box.isConnected) afterAnswer(x);
+        } catch (e) { console.log("Chấm:", e); say(ERRORS[e.code] || ERRORS.loi, true); }
+        finally { btn.disabled = false; }
+      }
+
+      byId("controls").addEventListener("click", async (e) => {
+        const b = e.target.closest("[data-do]");
+        if (!b || !run) return;
+        const x = item();
+        switch (b.dataset.do) {
+          case "skip": if (synth) synth.cancel(); break;
+          case "rec": record(); break;
+          case "stop": finish(); break;
+          case "again": { const n = (x.replays || 0) + 1; ask(run.i, true); x.replays = n; break; }
+          case "show": x.shown = true; waitToSpeak(x, x.part === 2 ? x.cue : null, true); break;
+          case "sample": byId("feedback").innerHTML = `<div class="sheet" style="margin-top:14px"><h3>Bài mẫu</h3><p lang="en">${esc(run.test.sample)}</p><button class="btn slim" type="button" data-say="${esc(run.test.sample)}"><svg width="20" height="20"><use href="#ear"/></svg>Nghe bài mẫu</button></div>`; break;
+          case "redo": stopPlaying(); waitToSpeak(x, x.part === 2 ? x.cue : null, true); byId("feedback").innerHTML = ""; break;
+          case "next": stopPlaying(); ask(run.i + 1); break;
+          case "review": stopPlaying(); openReview(); break;
+          case "grade": gradeOne(x); break;
+          case "mic": try { closeMic(); await openMic(); waitToSpeak(x, x.part === 2 ? x.cue : null, voiceDead || x.part === 2); } catch (err) { board({ state: micError(err) }); buttons([["mic", "Bật lại micro", "go"]]); }
+        }
+      });
+
+      // ===================== NGHE LẠI VÀ NỘP =====================
+      function openReview() {
+        endTurn(); go("review");
+        const list = clipsOf(run), miss = run.items.length - list.length;
+        byId("v-review").innerHTML = `
+          <div><h1>${run.exam ? "Con nghe lại rồi nộp bài" : "Bài luyện của con"}</h1>
+          <p class="soft">${esc(run.test.name)}. Đã nói ${list.length}/${run.items.length} câu${miss ? `, còn ${miss} câu chưa có tiếng` : ""}.</p></div>
+          <div class="sheet"><div class="row">
+            ${run.exam ? `<button class="btn go" type="button" data-act="submit" ${list.length ? "" : "disabled"}>Nộp bài làm</button>` : `<button class="btn go" type="button" data-act="gradeAll" ${list.length ? "" : "disabled"}>Chấm điểm cả bài</button>`}
+            <button class="btn" type="button" data-act="interview" ${list.length ? "" : "disabled"}>Nghe cả buổi phỏng vấn</button>
+          </div>
+          <div class="progress" id="gradeBar" hidden><i></i></div>
+          <p id="gradeSay" role="status" class="alert" hidden></p></div>
+          <div class="sheet">${run.items.map((x, i) => {
+            const c = run.clips.get(x.n);
+            return `<div class="answer"><h3 lang="en">Câu ${x.n}. ${esc(x.q)}</h3>${c ? `<audio controls preload="metadata" src="${c.url}"></audio>${c.note && !run.exam ? answerHtml(c) : ""}` : '<p class="soft">Chưa có câu trả lời.</p>'}
+              ${run.exam ? "" : `<button class="btn slim" type="button" data-act="back" data-i="${i}">${c ? "Nói lại câu này" : "Trả lời câu này"}</button>`}</div>`;
+          }).join("")}</div>`;
+      }
+      function gradeSay(text, bad) {
+        const p = byId("gradeSay");
+        if (!p) return;
+        p.textContent = text; p.hidden = !text; p.classList.toggle("bad", !!bad);
+      }
+      function gradeBar(percent) {
+        const b = byId("gradeBar");
+        if (!b) return;
+        b.hidden = percent == null;
+        if (percent != null) b.firstElementChild.style.width = Math.max(4, percent) + "%";
+      }
+      const lock = (on) => document.querySelectorAll('[data-act="submit"], [data-act="gradeAll"], [data-act="back"]').forEach((b) => { b.disabled = on; });
+
+      document.addEventListener("click", async (e) => {
+        const act = e.target.closest("[data-act]"), sayBtn = e.target.closest("[data-say]");
+        if (sayBtn && !rec) { stopPlaying(); speak(sayBtn.dataset.say); return; }
+        if (!act) return;
+        switch (act.dataset.act) {
+          case "home": if (leaveRun()) go("home"); break;
+          case "interview": playInterview(act); break;
+          case "back":
+            try { await openMic(); go("room"); ask(Number(act.dataset.i)); } catch (err) { gradeSay(micError(err), true); }
+            break;
+          case "gradeAll": {
+            const need = clipsOf(run).filter((c) => !c.heard).length;
+            if (need > practiceLeft()) return gradeSay(`Hôm nay con còn ${practiceLeft()} câu luyện tập được chấm, bài này cần ${need} câu. Mai con chấm tiếp nhé.`, true);
+            stopPlaying(); lock(true);
+            const thisRun = run;
+            if (await gradeRun(run) && run === thisRun) { run.done = true; saveHistory(run); openResult(run); } else lock(false);
+            break;
+          }
+          case "submit": stopPlaying(); submitExam(); break;
+          case "retry": {
+            const thisRun = run; act.disabled = true;
+            if (await gradeRun(run) && run === thisRun) { saveHistory(run); openResult(run); } else act.disabled = false;
+            break;
+          }
+          case "openHist": { const h = myHistory()[Number(act.dataset.i)]; if (h) openResult({ past: h }); break; }
+        }
+      });
+
+      // Phát lần lượt: giáo viên hỏi, con trả lời, như nghe lại một cuộc phỏng vấn
+      let playing = null;
+      function stopPlaying() {
+        if (playing) { const p = playing; playing = null; p.audio.pause(); p.btn.textContent = "Nghe cả buổi phỏng vấn"; }
+        if (synth && !rec) synth.cancel();
+        document.querySelectorAll("audio").forEach((a) => a.pause());
+      }
+      async function playInterview(btn) {
+        if (playing) return stopPlaying();
+        stopPlaying();
+        const me = playing = { btn, audio: new Audio() };
+        btn.textContent = "Dừng nghe";
+        for (const c of clipsOf(run)) {
+          await speak(c.question);
+          if (playing !== me) return;
+          me.audio.src = c.url;
+          await new Promise((ok) => { me.audio.onended = me.audio.onerror = me.audio.onpause = ok; me.audio.play().catch(ok); });
+          if (playing !== me) return;
+          await sleep(400);
+        }
+        if (playing === me) stopPlaying();
+      }
+      document.addEventListener("play", (e) => { // nghe câu này thì dừng câu kia
+        if (playing) stopPlaying();
+        document.querySelectorAll("audio").forEach((a) => { if (a !== e.target) a.pause(); });
+      }, true);
+
+      // ===================== ÂM THANH (dùng lại nguyên cách làm của app lớp 6, 7) =====================
+      const RATE = 16000;
+      // Thư viện nén MP3 lamejs 1.2.7 (LGPL-3.0). Không tải được thì tự chuyển sang WAV
+      const LAME_URL = "https://cdn.jsdelivr.net/npm/@breezystack/lamejs@1.2.7/dist/lamejs.iife.js";
+      const LAME_HASH = "sha384-KET6YrYmKZcEZxY3gujbd0H8k7MHKDX/ONdVWD1XoixjS2AuhzMJBHsRDiM8+gH9";
+      const prepareAudio = (clip) => clip.ready = clip.ready || prepare(clip).then((a) => { clip.audio = a; }, (e) => { console.log("Âm thanh:", e); clip.audio = { silent: true }; }).then(() => clip);
+
+      async function prepare(clip) {
+        const samples = await decode(await clip.blob.arrayBuffer());
+        const FRAME = RATE / 50; // 20ms
+        const levels = [];
+        let peak = 0;
+        for (let i = 0; i + FRAME <= samples.length; i += FRAME) {
+          let sum = 0;
+          for (let j = i; j < i + FRAME; j++) { sum += samples[j] * samples[j]; peak = Math.max(peak, Math.abs(samples[j])); }
+          levels.push(Math.sqrt(sum / FRAME));
+        }
+        const { parts, voiced, pauses } = findSpeech(levels);
+        const silent = voiced < 12; // chưa tới 1/4 giây có tiếng: không chấm, nhưng thầy cô vẫn nghe lại được
+        // Giữ những đoạn có nói; chỗ im lâu rút còn 1,5 giây để gửi nhanh hơn
+        const keep = silent ? [samples] : parts.map(([from, to], i) => samples.subarray(
+          Math.max(0, from - (i ? 37 : 12)) * FRAME,
+          Math.min(samples.length, (to + (i < parts.length - 1 ? 38 : 13)) * FRAME)));
+        const gain = Math.min(6, 0.9 / peak);
+        const pcm = new Int16Array(keep.reduce((n, p) => n + p.length, 0));
+        let at = 0;
+        for (const p of keep) { pcm.set(floatTo16BitPCM(p.map((v) => v * gain)), at); at += p.length; }
+        return { ...(await encode(pcm)), seconds: pcm.length / RATE, pauses, silent };
+      }
+
+      // Tìm những đoạn có tiếng học sinh. levels: độ to của từng khung 20ms
+      function findSpeech(levels) {
+        const sorted = [...levels].sort((a, b) => a - b), n = levels.length;
+        const quiet = sorted[Math.floor((n - 1) * 0.1)] || 0;
+        const loud = sorted[Math.max(0, n - 25)] || 0; // giọng học sinh: nửa giây to nhất
+        const weak = Math.max(0.003, Math.min(quiet * 3, loud * 0.25), loud * 0.05);
+        const strong = Math.max(weak, loud * 0.15);
+        // Tiếng nói thì to liên tục; tiếng bấm chuột, gõ bàn chỉ lóe lên vài khung
+        const sum = [0];
+        levels.forEach((v) => sum.push(sum[sum.length - 1] + (v >= strong ? 1 : 0)));
+        const on = new Uint8Array(n);
+        let voiced = 0;
+        for (let i = 0; i < n; i++) {
+          if (levels[i] >= strong && sum[Math.min(n, i + 11)] - sum[Math.max(0, i - 10)] >= 6) { on[i] = 1; voiced++; }
+        }
+        // Giữ cả phần nói nhỏ ngay trước và sau, xa nhất 1,5 giây
+        const spread = (start, step) => {
+          let last = start;
+          for (let i = start + step; i >= 0 && i < n && Math.abs(i - start) <= 75 && Math.abs(i - last) <= 25; i += step) {
+            if (levels[i] >= weak) last = i;
+          }
+          return last;
+        };
+        const parts = [];
+        for (let i = 0; i < n; i++) {
+          if (!on[i] || (parts.length && i <= parts[parts.length - 1][1])) continue;
+          let end = i;
+          while (end + 1 < n && on[end + 1]) end++;
+          const from = spread(i, -1), to = spread(end, 1), prev = parts[parts.length - 1];
+          if (prev && from - prev[1] <= 75) prev[1] = Math.max(prev[1], to);
+          else parts.push([from, to]);
+        }
+        return { parts, voiced, pauses: Math.max(0, parts.length - 1) };
+      }
+
+      async function encode(pcm) {
+        try { await loadLame(); } catch (e) {
+          return { type: "wav", bytes: new Uint8Array(await encodeWav(pcm, RATE).arrayBuffer()) };
+        }
+        const enc = new lamejs.Mp3Encoder(1, RATE, 48), out = [];
+        for (let i = 0, k = 1; i < pcm.length; i += 1152, k++) {
+          out.push(new Uint8Array(enc.encodeBuffer(pcm.subarray(i, i + 1152))));
+          if (k % 25 === 0) await sleep(0); // nhường máy, kẻo điện thoại yếu bị đứng lúc đang ghi câu khác
+        }
+        out.push(new Uint8Array(enc.flush()));
+        return { type: "mp3", bytes: new Uint8Array(await new Blob(out).arrayBuffer()) };
+      }
+
+      async function decode(buffer) {
+        const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        let ctx;
+        try { ctx = new Ctx(1, 1, RATE); } catch (e) { ctx = new Ctx(1, 1, 44100); }
+        const audio = await new Promise((ok, no) => {
+          const p = ctx.decodeAudioData(buffer, ok, no);
+          if (p && p.catch) p.catch(no);
+        });
+        return downsampleBuffer(audio.getChannelData(0), audio.sampleRate, RATE);
+      }
+
+      let lamePromise = null;
+      function loadLame() {
+        return lamePromise = lamePromise || new Promise((ok, no) => {
+          const s = document.createElement("script");
+          s.src = LAME_URL; s.integrity = LAME_HASH; s.crossOrigin = "anonymous";
+          s.onload = ok; s.onerror = no;
+          setTimeout(no, 10000);
+          document.head.appendChild(s);
+        });
+      }
+
+      function downsampleBuffer(inputFloat32, inRate, outRate) {
+        if (outRate === inRate) return inputFloat32;
+        if (outRate > inRate) return inputFloat32;
+
+        const ratio = inRate / outRate;
+        const newLen = Math.round(inputFloat32.length / ratio);
+        const result = new Float32Array(newLen);
+
+        let offsetResult = 0;
+        let offsetBuffer = 0;
+
+        while (offsetResult < result.length) {
+          const nextOffsetBuffer = Math.round((offsetResult + 1) * ratio);
+          let accum = 0, count = 0;
+          for (let i = offsetBuffer; i < nextOffsetBuffer && i < inputFloat32.length; i++) {
+            accum += inputFloat32[i];
+            count++;
+          }
+          result[offsetResult] = count ? (accum / count) : 0;
+          offsetResult++;
+          offsetBuffer = nextOffsetBuffer;
+        }
+        return result;
+      }
+
+      function floatTo16BitPCM(float32Array) {
+        const out = new Int16Array(float32Array.length);
+        for (let i = 0; i < float32Array.length; i++) {
+          let s = Math.max(-1, Math.min(1, float32Array[i]));
+          out[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+        }
+        return out;
+      }
+
+      function encodeWav(int16Data, sampleRate) {
+        const buffer = new ArrayBuffer(44 + int16Data.length * 2);
+        const view = new DataView(buffer);
+
+        function writeString(offset, str){
+          for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+        }
+
+        const numChannels = 1;
+        const bitsPerSample = 16;
+        const byteRate = sampleRate * numChannels * bitsPerSample / 8;
+        const blockAlign = numChannels * bitsPerSample / 8;
+        const dataSize = int16Data.length * 2;
+
+        writeString(0, "RIFF");
+        view.setUint32(4, 36 + dataSize, true);
+        writeString(8, "WAVE");
+        writeString(12, "fmt ");
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true);
+        view.setUint16(22, numChannels, true);
+        view.setUint32(24, sampleRate, true);
+        view.setUint32(28, byteRate, true);
+        view.setUint16(32, blockAlign, true);
+        view.setUint16(34, bitsPerSample, true);
+        writeString(36, "data");
+        view.setUint32(40, dataSize, true);
+
+        let offset = 44;
+        for (let i = 0; i < int16Data.length; i++, offset += 2) {
+          view.setInt16(offset, int16Data[i], true);
+        }
+        return new Blob([buffer], { type: "audio/wav" });
+      }
+
+      function uint8ToBase64(u8) {
+        let binary = "";
+        const chunk = 0x8000;
+        for (let i = 0; i < u8.length; i += chunk) {
+          binary += String.fromCharCode.apply(null, u8.subarray(i, i + chunk));
+        }
+        return btoa(binary);
+      }
+
+      // ===================== MÁY CHẤM =====================
+      let freshAt = 0; // hết lượt miễn phí thì tới 7 giờ sáng mới có lại, đừng chấm trước nữa
+      const post = (path, body, seconds) => send(AI_GRADER_URL + path, body, seconds);
+      // Mạng chập chờn thì tự gửi lại, tối đa 3 lần. Gửi trùng không sao: hộp nhận bài nhớ mã bài
+      async function send(url, body, seconds) {
+        for (let attempt = 1; ; attempt++) {
+          const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), seconds * 1000);
+          try {
+            const r = await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body, signal: ctl.signal });
+            const data = await r.json();
+            if (data.ok) return data;
+            throw Object.assign(new Error(data.code || data.loi), { code: ERRORS[data.code] ? data.code : "loi" });
+          } catch (e) {
+            const code = e.code && ERRORS[e.code] ? e.code : "mang";
+            if (code === "het_luot") freshAt = (Math.floor(Date.now() / 86400000) + 1) * 86400000;
+            if (attempt >= 3 || code === "het_luot" || code === "het_lan") throw Object.assign(new Error(String(e)), { code });
+            await sleep(code === "ban" ? 5000 * attempt : 1500 * attempt);
+          } finally { clearTimeout(timer); }
+        }
+      }
+
+      const practiceLeft = () => { const q = store.get("quota", {}); return Math.max(0, PRACTICE_PER_DAY - (q.day === today() ? q.used : 0)); };
+      const clipsOf = (r) => [...r.clips.values()].sort((a, b) => a.n - b.n);
+      const toItem = (c, detail) => ({ n: c.n, question: c.question, text: c.heard.text, seconds: c.audio.seconds, pauses: c.audio.pauses, clarity: c.heard.pronunciation, detail });
+
+      // Mỗi câu chỉ gửi đi nghe một lần, dù là chấm trước hay lúc nộp
+      function hear(r, clip) {
+        return clip.hearing = clip.hearing || (async () => {
+          await prepareAudio(clip);
+          if (clip.audio.silent || clip.heard) return;
+          const body = uint8ToBase64(clip.audio.bytes);
+          clip.heard = await post("/nghe?type=" + clip.audio.type + "&khoi=" + r.test.grade, body, 45 + body.length / 20000);
+          if (!r.exam) store.set("quota", { day: today(), used: PRACTICE_PER_DAY - practiceLeft() + 1 });
+        })().finally(() => { clip.hearing = null; });
+      }
+      // Khi thi: nói xong câu nào thì máy nghe và nhận xét luôn câu đó trong lúc con trả lời câu sau
+      async function gradeAhead(r, clip) {
+        if (Date.now() < freshAt) return;
+        try {
+          await hear(r, clip);
+          await (r.noting = r.noting || (async () => {
+            for (let list; !r.grading;) {
+              list = clipsOf(r).filter((c) => c.heard && c.heard.text && !c.note && !c.tried);
+              if (!list.length) return;
+              list.forEach((c) => { c.tried = true; });
+              keepNotes(list, await post("/cham", JSON.stringify({ khoi: r.test.grade, topic: r.test.name, only: "answers", items: list.map((c) => toItem(c, true)) }), 90));
+            }
+          })().finally(() => { r.noting = null; }));
+        } catch (e) { console.log("Chưa chấm trước được:", e); }
+      }
+      function keepNotes(list, kq, last) {
+        const fresh = new Map(kq.answers.map((a) => [a.n, a]));
+        list.forEach((c) => { const a = fresh.get(c.n); if (!c.note && a && (a.better || last)) c.note = a; });
+      }
+
+      // Chấm cả bài, trả về true nếu có điểm
+      function gradeRun(r) {
+        return r.grading = r.grading || (async () => {
+          r.fail = "";
+          const say = (text, bad) => { if (run === r && !r.sending) gradeSay(text, bad); };
+          try {
+            const list = clipsOf(r);
+            let done = 0, failed = null;
+            const step = () => { say(`Máy đang nghe bài nói: xong ${done}/${list.length} câu.`); if (run === r) gradeBar((done / (list.length + 1)) * 100); };
+            step();
+            const queue = [...list];
+            const worker = async () => {
+              while (queue.length && !failed) {
+                try { await hear(r, queue.shift()); } catch (e) { failed = failed || e; return; }
+                done++; step();
+              }
+            };
+            await Promise.all([worker(), worker(), worker()]);
+            if (failed) throw failed;
+            const spoken = list.filter((c) => c.heard && c.heard.text);
+            if (!spoken.length) { r.fail = "im"; say("Máy chưa nghe thấy tiếng nói. Con kiểm tra micro, nói to hơn rồi thử lại nhé.", true); return false; }
+            say("Máy đang chấm điểm và tìm lỗi.");
+            if (r.noting) await Promise.race([r.noting.catch(() => {}), sleep(20000)]);
+            const kq = await post("/cham", JSON.stringify({ khoi: r.test.grade, topic: r.test.name, items: spoken.map((c) => toItem(c, !c.note)) }), 120);
+            keepNotes(spoken, kq, true);
+            r.result = score(kq, list, spoken);
+            return true;
+          } catch (e) {
+            console.log("Chấm:", e);
+            r.fail = e.code || "loi";
+            say(ERRORS[e.code] || ERRORS.loi, true);
+            return false;
+          }
+        })().finally(() => { r.grading = null; if (run === r) gradeBar(null); });
+      }
+
+      // Cùng cách tính điểm với app lớp 6, 7 và phần chấm bù
+      function score(kq, list, spoken) {
+        const weighted = (key) => {
+          let sum = 0, weight = 0;
+          spoken.forEach((c) => { if (typeof c.heard[key] === "number") { sum += c.heard[key] * c.audio.seconds; weight += c.audio.seconds; } });
+          return weight ? sum / weight : null;
+        };
+        const flow = weighted("fluency");
+        const all = { ...kq.scores, pronunciation: weighted("pronunciation"), fluency: flow === null ? kq.scores.fluency : (flow + kq.scores.fluency) / 2 };
+        const rows = CRITERIA.filter(([k]) => typeof all[k] === "number");
+        return {
+          total: half(rows.reduce((s, [k]) => s + all[k], 0) / rows.length),
+          scores: Object.fromEntries(rows.map(([k]) => [k, half(all[k])])),
+          summary: kq.summary, overview: kq.overview, tips: kq.tips, practice: kq.practice,
+          answers: list.map(noteOf)
+        };
+      }
+      const noteOf = (c) => ({ n: c.n, question: c.question, said: (c.heard && c.heard.text) || "", ...c.note, clear: c.heard && c.heard.pronunciation, flow: c.heard && c.heard.fluency });
+
+      // ===================== NỘP BÀI VỀ DRIVE CỦA THẦY CÔ =====================
+      const box = (o, seconds) => send(DRIVE_BOX_URL, JSON.stringify(o), seconds);
+      const pupil = (r) => ({ ...student(), khoi: r.test.grade, chuDe: "Thi thử - " + r.test.name });
+      async function turnsLeft() { // null: không hỏi được, cứ cho làm, hộp nhận bài sẽ chặn sau
+        try {
+          const r = await Promise.race([
+            fetch(DRIVE_BOX_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ ma: "hoi-con-lan", viec: "con_lan", khoi: chosen.test.grade, ...student() }) }).then((x) => x.json()),
+            sleep(6000)
+          ]);
+          return r && r.ok && typeof r.con === "number" ? r.con : null;
+        } catch (e) { return null; }
+      }
+
+      async function submitExam() {
+        const r = run;
+        if (!r || r.sending) return;
+        const say = (text, bad) => { if (run === r) gradeSay(text, bad); };
+        r.sending = true; lock(true);
+        const list = clipsOf(r);
+        let audioSaved = false;
+        try {
+          if (!r.submitId) {
+            say("Đang chuẩn bị gửi bài.");
+            const left = await turnsLeft();
+            if (left === 0) return say(ERRORS.het_lan, true);
+            if (left === 1 && list.length < r.items.length && !confirm(`Đây là lần nộp cuối của con hôm nay, mà con mới nói ${list.length}/${r.items.length} câu. Con vẫn muốn nộp chứ?`)) return say("");
+            r.submitId = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12);
+          }
+          for (const c of list) await prepareAudio(c);
+          if (list.every((c) => c.audio.silent)) { r.submitId = ""; return say("Bài này không có tiếng nói nên chưa nộp được. Con thử micro rồi thi lại nhé.", true); }
+          say("Đang gửi bản ghi âm cho thầy cô. Con giữ trang này mở nhé.");
+          const file = await joinAudio(list.filter((c) => c.audio.bytes));
+          if (!r.result && Date.now() >= freshAt && list.filter((c) => !c.audio.silent && !c.heard).length <= 2) gradeRun(r);
+          const who = { ma: r.submitId, ...pupil(r) };
+          const got = await box({ ...who, viec: "ghi_am", loai: file.type, moc: file.marks, cau: file.cau, soCau: list.length, data: uint8ToBase64(file.bytes) }, 120);
+          audioSaved = r.done = true;
+          say("Đã gửi bản ghi âm. Máy đang chấm điểm, con chờ thêm chút nhé.");
+          if (!r.result && r.fail !== "het_luot") await gradeRun(r);
+          const reply = await box({ ...who, viec: "phieu", soCau: list.length, phieu: r.result, hetLuot: !r.result && r.fail === "het_luot" }, 120).catch((e) => { console.log("Phiếu:", e); return null; });
+          const left = got.con === 0 ? " Con đã nộp đủ 2 lần hôm nay." : got.con === 1 ? " Hôm nay con còn 1 lần nộp." : "";
+          r.sentNote = (r.result && reply ? "Đã nộp bản ghi âm và phiếu chấm cho thầy cô." : "Đã nộp bản ghi âm cho thầy cô.") + left;
+          if (r.result) { saveHistory(r); if (run === r && view === "review") openResult(r); }
+          else say(r.sentNote + (r.fail === "het_luot" ? " Hôm nay hết lượt chấm, sáng mai máy tự làm phiếu gửi thầy cô." : " Máy chưa chấm xong, phiếu sẽ tự gửi cho thầy cô sau ít phút."));
+        } catch (e) {
+          console.log("Drive:", e);
+          if (e.code === "het_lan") r.submitId = "";
+          say(audioSaved ? "Đã nộp bản ghi âm cho thầy cô. Phiếu chấm sẽ tự gửi sau ít phút." : e.code === "het_lan" ? ERRORS.het_lan : "Chưa gửi được bài. Con kiểm tra mạng rồi bấm Nộp bài làm lại nhé.", !audioSaved);
+        } finally {
+          r.sending = false;
+          if (run === r && !audioSaved) lock(false);
+        }
+      }
+
+      // Nối các câu thành một file, cách nhau 1 giây, kèm vị trí từng câu để máy chấm bù cắt ra nghe
+      async function joinAudio(list) {
+        const type = list[0].audio.type, body = (a) => type === "wav" ? a.bytes.subarray(44) : a.bytes;
+        const gap = body(await encode(new Int16Array(RATE)));
+        const parts = [], marks = [], cau = [];
+        let t = 0, pos = type === "wav" ? 44 : 0;
+        for (const c of list) {
+          marks.push(`Câu ${c.n} ${mmss(t)}`);
+          const bytes = body(c.audio);
+          cau.push({ n: c.n, question: c.question, seconds: c.audio.seconds, pauses: c.audio.pauses, silent: c.audio.silent, tu: pos, den: pos + bytes.length,
+            nghe: c.heard ? { text: c.heard.text, pronunciation: c.heard.pronunciation, fluency: c.heard.fluency } : undefined });
+          pos += bytes.length + gap.length;
+          parts.push(bytes, gap);
+          t += c.audio.seconds + 1;
+        }
+        let blob = new Blob(parts);
+        if (type === "wav") blob = encodeWav(new Int16Array(await blob.arrayBuffer()), RATE);
+        return { type, cau, marks: marks.join(", "), bytes: new Uint8Array(await blob.arrayBuffer()) };
+      }
+
+      // ===================== KẾT QUẢ =====================
+      function noteHtml(a) {
+        if (!a.said) return '<p class="soft">Máy chưa nghe rõ câu này.</p>';
+        const errors = a.errors || [], marks = [["Phát âm", a.clear], ["Trôi chảy", a.flow]].filter(([, v]) => typeof v === "number");
+        return `<p class="said"><b>Con nói:</b> <span lang="en">${mark(a.said, errors)}</span></p>
+          ${marks.length ? `<p class="small soft num">${marks.map(([k, v]) => `${k} ${show(v)}/10`).join(", ")}</p>` : ""}
+          ${errors.length ? `<ul class="fix">${errors.map((e) => `<li><del lang="en">${esc(e.wrong)}</del> → <ins lang="en">${esc(e.right)}</ins>${e.why ? `<br><span class="small">${vn(e.why)}</span>` : ""}</li>`).join("")}</ul>` : ""}
+          ${a.comment ? `<p>${vn(a.comment)}</p>` : ""}
+          ${a.better ? `<div class="better"><b>Nói hay hơn</b><p lang="en">${esc(a.better)}</p>${a.better_vi ? `<p class="small soft">${vn(a.better_vi)}</p>` : ""}
+            <button class="btn slim" type="button" data-say="${esc(a.better)}"><svg width="20" height="20"><use href="#ear"/></svg>Nghe câu mẫu</button></div>` : ""}`;
+      }
+      const answerHtml = (clip) => noteHtml(noteOf(clip));
+
+      // Gạch chỗ sai bằng mực đỏ, viết chữ đúng ngay bên cạnh
+      function mark(text, errors) {
+        const spots = [];
+        errors.forEach((e) => {
+          const words = e.wrong.split(/[^A-Za-z0-9'’]+/).filter(Boolean).map((w) => w.replace(/['’]/g, "['’]"));
+          const m = new RegExp("(^|[^A-Za-z0-9'’])(" + words.join("[^A-Za-z0-9'’]+") + ")(?![A-Za-z0-9'’])", "i").exec(text);
+          if (!m) return;
+          const from = m.index + m[1].length, to = from + m[2].length;
+          if (spots.every((s) => to <= s.from || from >= s.to)) spots.push({ from, to, right: e.right });
+        });
+        let html = "", pos = 0;
+        spots.sort((x, y) => x.from - y.from).forEach((s) => {
+          html += esc(text.slice(pos, s.from)) + `<del>${esc(text.slice(s.from, s.to))}</del> <ins>${esc(s.right)}</ins>`;
+          pos = s.to;
+        });
+        return html + esc(text.slice(pos));
+      }
+
+      let practiceAgain = null;
+      function openResult(r) {
+        const h = r.past, k = h ? h.result : r.result, clips = h ? null : r.clips;
+        const name = h ? h.name : r.test.name, g = h ? h.grade : r.test.grade;
+        const test = h ? COURSES[g].find((t) => t.id === h.id) : r.test;
+        practiceAgain = test ? { ...test, grade: g } : null;
+        go("result");
+        const said = k.answers.filter((a) => a.said).length;
+        byId("v-result").innerHTML = `
+          <div><h1>${k.total >= 8 ? "Con nói giỏi lắm!" : k.total >= 6.5 ? "Con nói khá tốt!" : k.total >= 5 ? "Con đang tiến bộ, cố lên nào!" : "Mình luyện thêm nhé!"}</h1>
+          <p class="soft">${esc(name)}${h ? ", " + new Date(h.when).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" }) : ""}</p></div>
+          ${r.sentNote ? `<p class="alert" role="status">${r.sentNote}</p>` : ""}
+          <div class="sheet"><div class="score">
+            <div><div class="total">${show(k.total)}<small>/10</small></div><p class="soft small">Chấm trên ${said} câu</p></div>
+            <div class="bars">${CRITERIA.filter(([c]) => c in k.scores).map(([c, label]) => `<span>${label}</span><span class="bar"><i style="width:${k.scores[c] * 10}%"></i></span><b>${show(k.scores[c])}</b>`).join("")}</div>
+          </div>
+          <div><p>${vn(k.summary)}</p>${k.tips && k.tips.length ? `<ul class="fix">${k.tips.map((t) => `<li>${vn(t)}</li>`).join("")}</ul>` : ""}</div>
+          <div class="row">${clips ? '<button class="btn" type="button" data-act="interview">Nghe cả buổi phỏng vấn</button>' : ""}
+            ${practiceAgain ? '<button class="btn" type="button" id="again">Luyện lại chủ đề này</button>' : ""}
+            <button class="btn" type="button" data-act="home">Về giáo trình</button></div>
+          <p class="soft small">Điểm do máy chấm, để con tham khảo và luyện tập.</p></div>
+          <div class="sheet"><h2>Sửa từng câu</h2>${k.answers.map((a) => `<div class="answer"><h3 lang="en">Câu ${Number(a.n)}. ${esc(a.question)}</h3>
+            ${clips && clips.has(a.n) ? `<audio controls preload="metadata" src="${clips.get(a.n).url}"></audio>` : ""}${noteHtml(a)}</div>`).join("")}</div>
+          ${k.practice && k.practice.length ? `<div class="sheet"><h2>Từ và cụm từ nên luyện thêm</h2><div class="row" lang="en">${k.practice.map((w) => `<button class="btn slim" type="button" data-say="${esc(w)}"><svg width="20" height="20"><use href="#ear"/></svg>${esc(w)}</button>`).join("")}</div></div>` : ""}`;
+      }
+      byId("v-result").addEventListener("click", (e) => {
+        if (e.target.id !== "again" || !practiceAgain) return;
+        const t = practiceAgain;
+        if (leaveRun()) openTest(t, "practice");
+      });
+
+      function saveHistory(r) {
+        if (r.logged === r.result) return;
+        r.logged = r.result;
+        const entry = { key: whoKey(), id: r.test.id, name: r.test.name, grade: r.test.grade, mode: r.mode, when: Date.now(), total: r.result.total, result: r.result };
+        let all = [entry, ...store.get("history", [])].slice(0, 40);
+        while (all.length && !store.set("history", all)) all = all.slice(0, Math.floor(all.length / 2)); // bộ nhớ đầy thì bỏ bài cũ nhất
+      }
+      function renderHistory() {
+        const list = myHistory(), w = student();
+        byId("v-history").innerHTML = `<div><h1>Kết quả của con</h1><p class="soft">${w.ten ? `Các bài ${esc(w.ten)} đã chấm trên máy này.` : "Con điền họ tên và lớp ở trang Giáo trình để xem kết quả."}</p></div>
+          <div class="sheet">${list.length ? `<div class="scroll"><table class="hist"><thead><tr><th>Ngày</th><th>Bài</th><th>Kiểu</th><th>Điểm</th><th></th></tr></thead><tbody>${list.map((h, i) => `<tr>
+            <td class="num">${new Date(h.when).getDate()}/${new Date(h.when).getMonth() + 1}</td><td lang="en">${esc(h.name)}</td><td>${h.mode === "exam" ? "Thi" : "Luyện"}</td><td class="num"><b>${show(h.total)}</b></td>
+            <td><button class="btn slim" type="button" data-act="openHist" data-i="${i}">Xem lại</button></td></tr>`).join("")}</tbody></table></div>`
+            : '<p>Chưa có bài nào được chấm. Con chọn một chủ đề trong Giáo trình, nói xong bấm chấm điểm là kết quả hiện ở đây.</p>'}</div>`;
+      }
+
+      // ===================== THẦY CÔ RA ĐỀ =====================
+      const lines = (id) => byId(id).value.split("\n").map((s) => s.trim()).filter(Boolean);
+      byId("makerForm").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const a = lines("mk1"), b = lines("mk2"), c = lines("mk3"), d = lines("mkCue");
+        const wrong = !a.length && !b.length && !c.length ? "Thầy cô nhập ít nhất một câu hỏi nhé."
+          : a.length > 5 ? `Phần 1 đang có ${a.length} câu, tối đa là 5.` : c.length > 4 ? `Phần 3 đang có ${c.length} câu, tối đa là 4.` : d.length > 5 ? `Gợi ý đang có ${d.length} dòng, tối đa là 5.` : "";
+        alertBox("mkNote", wrong);
+        byId("mkOut").hidden = !!wrong;
+        if (wrong) return;
+        byId("mkLink").value = location.href.split("#")[0] + "#de=" + packTest({ t: byId("mkTitle").value.trim(), g: Number(byId("mkGrade").value), a, b, c, d, m: radio("mkMode") });
+        byId("mkCopy").textContent = "Chép link";
+        byId("mkOut").scrollIntoView({ block: "nearest" });
+      });
+      byId("mkCopy").addEventListener("click", async () => {
+        byId("mkLink").select();
+        try { await navigator.clipboard.writeText(byId("mkLink").value); } catch (e) { document.execCommand("copy"); }
+        byId("mkCopy").textContent = "Đã chép";
+      });
+      byId("mkTry").addEventListener("click", () => {
+        const hash = new URL(byId("mkLink").value).hash;
+        if (location.hash === hash) { setGiven(unpackTest(hash)); go("home"); } else location.hash = hash;
+      });
+
+      if (/FBAN|FBAV|Zalo/i.test(navigator.userAgent)) byId("inapp").hidden = false;
+      go("home");
+    </script>
+  </body>
+</html>
