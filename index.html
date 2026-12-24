@@ -1517,9 +1517,9 @@
     <!-- ===== THÊM MỚI: chấm điểm bằng AI. Chạy riêng, không sửa phần ghi âm và nộp bài ở trên ===== -->
     <script>
       // Dán địa chỉ máy chấm điểm (Cloudflare Worker) vào giữa hai dấu nháy:
-      const AI_GRADER_URL = "";
+      const AI_GRADER_URL = "https://newtran-cham-diem.anhb7740.workers.dev";
       // Dán địa chỉ hộp nhận bài (Google Apps Script) để bản ghi âm và phiếu chấm tự vào Drive:
-      const DRIVE_BOX_URL = "";
+      const DRIVE_BOX_URL = "https://script.google.com/macros/s/AKfycbzbQCaOE6C-UdxrUhjFAFjSPMj_bt3cQpHPhRai9TqHN42lq1Lyd2NvI8gJPLXNBrnO/exec";
 
       (() => {
         const MAX_SECONDS = 120; // mỗi câu nghe tối đa 2 phút
