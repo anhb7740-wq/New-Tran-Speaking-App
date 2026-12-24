@@ -1,14 +1,16 @@
 // ===================== MÁY CHẤM ĐIỂM NÓI – NEW TRAN =====================
 // Chạy trên Cloudflare Workers (gói miễn phí), dùng Workers AI. Không cần API key.
+// Muốn Claude chấm phần nội dung: thêm Secret tên ANTHROPIC_API_KEY (xem README.md).
 //   POST /nghe  : nghe 1 câu trả lời  -> chữ + điểm phát âm + điểm trôi chảy
 //   POST /cham  : đọc các câu đã nghe -> điểm từ vựng/ngữ pháp/đúng ý + sửa lỗi + gợi ý
-//   GET  /kiem-tra : thử cả 3 AI xem có chạy không
+//   GET  /kiem-tra : thử từng AI xem có chạy không
 // Không lưu gì cả: không lưu ghi âm, không nhận tên hay lớp của học sinh.
 
 const TAI_NGHE = "@cf/openai/whisper-large-v3-turbo";
 const GIAM_KHAO_AM = "@cf/cloudflare/clef-omni";
 const GIAM_KHAO_CHU = "@cf/google/gemma-4-26b-a4b-it";
 const GIAM_KHAO_DU_PHONG = "@cf/mistralai/mistral-small-3.1-24b-instruct";
+const CLAUDE_MAC_DINH = "claude-opus-5-6"; // đổi bằng biến CLAUDE_MODEL, ví dụ claude-haiku-5-5
 
 const MAX_AUDIO_B64 = 6_000_000; // ~4,5MB audio cho 1 câu
 const MAX_CHU = 3000;            // ký tự tối đa của 1 câu trả lời
@@ -25,7 +27,7 @@ export default {
         return json(await cham(env, JSON.parse(await request.text())));
       }
       if (url.pathname === "/kiem-tra") return html(await kiemTra(env));
-      return html('<h2>✅ Máy chấm điểm New Tran đang chạy</h2><p><a href="/kiem-tra">Bấm vào đây để thử 3 AI</a></p>');
+      return html('<h2>✅ Máy chấm điểm New Tran đang chạy</h2><p><a href="/kiem-tra">Bấm vào đây để thử các AI</a></p>');
     } catch (e) {
       const code = maLoi(e);
       console.error(code, String(e && e.message || e));
@@ -115,14 +117,46 @@ async function cham(env, bai) {
   })).filter((c) => c.n >= 1 && c.n <= 10 && c.answer);
   if (!cau.length) throw new DuLieuSai("chưa có câu trả lời nào");
 
-  const messages = [
-    { role: "system", content: LUAT_CHAM },
-    { role: "user", content: `Topic: ${String(bai.topic || "").slice(0, 120)}\nAnswers (JSON):\n${JSON.stringify(cau)}` }
-  ];
+  const deBai = `Topic: ${String(bai.topic || "").slice(0, 120)}\nAnswers (JSON):\n${JSON.stringify(cau)}`;
+  if (env.ANTHROPIC_API_KEY) {
+    try {
+      return { ok: true, ...locKetQua(await chamBangClaude(env, deBai), cau) };
+    } catch (e) {
+      // Claude hết tiền, quá tải hay lỗi thì bản miễn phí chấm thay, học sinh không bị gián đoạn
+      console.warn("claude:", String(e && e.message || e));
+    }
+  }
+  return { ok: true, ...locKetQua(await chamMienPhi(env, deBai), cau) };
+}
 
-  let kq;
+// Gọi thẳng bằng fetch (không dùng SDK) để file này dán được vào trình sửa mã của Cloudflare
+async function chamBangClaude(env, deBai) {
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-api-key": env.ANTHROPIC_API_KEY,
+      "anthropic-version": "2026-10-21"
+    },
+    body: JSON.stringify({
+      model: env.CLAUDE_MODEL || CLAUDE_MAC_DINH,
+      max_tokens: 16000,
+      system: LUAT_CHAM,
+      messages: [{ role: "user", content: deBai }],
+      output_config: { effort: "medium", format: { type: "json_schema", schema: KHUON } }
+    }),
+    signal: AbortSignal.timeout(70_000) // còn đủ giờ cho bản miễn phí chấm thay
+  });
+  const data = await r.json();
+  if (!r.ok) throw new Error(`Claude ${r.status}: ${data?.error?.message || "lỗi"}`);
+  if (data.stop_reason !== "end_turn") throw new Error("Claude dừng giữa chừng: " + data.stop_reason);
+  return JSON.parse(data.content.filter((k) => k.type === "text").map((k) => k.text).join(""));
+}
+
+async function chamMienPhi(env, deBai) {
+  const messages = [{ role: "system", content: LUAT_CHAM }, { role: "user", content: deBai }];
   try {
-    kq = docJson(await chay(env, GIAM_KHAO_CHU, {
+    return docJson(await chay(env, GIAM_KHAO_CHU, {
       messages,
       temperature: 0.2,
       max_completion_tokens: 6000,
@@ -132,11 +166,10 @@ async function cham(env, bai) {
   } catch (e) {
     if (maLoi(e) === "het_luot") throw e;
     console.warn("gemma:", String(e && e.message || e));
-    kq = docJson(await chay(env, GIAM_KHAO_DU_PHONG, {
+    return docJson(await chay(env, GIAM_KHAO_DU_PHONG, {
       messages, temperature: 0.2, max_tokens: 6000, guided_json: KHUON
     }));
   }
-  return { ok: true, ...locKetQua(kq, cau) };
 }
 
 const LUAT_CHAM = `You are a kind, accurate English speaking examiner for Vietnamese grade 7 students (12-13 years old, CEFR A2, textbook Global Success 7).
@@ -240,6 +273,8 @@ function maLoi(e) {
 }
 
 // ===================== TRANG KIỂM TRA =====================
+const BAI_THU = `Topic: Hobbies\nAnswers (JSON):\n[{"n":1,"question":"What is your favorite hobby?","answer":"My hobby is read books.","seconds":4,"long_pauses":0}]`;
+
 async function kiemTra(env) {
   // 1 giây im lặng, WAV 16kHz mono 16-bit
   const dau = new DataView(new ArrayBuffer(44));
@@ -260,7 +295,10 @@ async function kiemTra(env) {
       const r = await chay(env, GIAM_KHAO_AM, { model: "clef-omni", state: "test", audio: [`data:audio/wav;base64,${wav}`], questions: CAU_HOI_AM });
       if (diemAm(r, "pronunciation") === null) throw new Error("không trả về điểm");
     }),
-    thu("Giám khảo nội dung (Gemma)", () => cham(env, { topic: "Hobbies", items: [{ n: 1, question: "What is your favorite hobby?", text: "My hobby is read books.", seconds: 4 }] }))
+    thu("Giám khảo nội dung miễn phí (Gemma)", () => chamMienPhi(env, BAI_THU)),
+    env.ANTHROPIC_API_KEY
+      ? thu(`Giám khảo nội dung Claude (${env.CLAUDE_MODEL || CLAUDE_MAC_DINH})`, () => chamBangClaude(env, BAI_THU))
+      : "<p>➖ Claude: chưa bật (không bắt buộc)</p>"
   ]);
   return `<h2>Kiểm tra máy chấm điểm</h2>${dong.join("")}<p>Nếu có dòng ❌, chụp màn hình trang này gửi lại để được sửa.</p>`;
 }
