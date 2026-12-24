@@ -10,7 +10,7 @@ File nằm trong thư mục `New Tran - Bài nói học sinh / Lớp ...` và đ
 
 Phiếu chấm cần có [máy chấm điểm](../may-cham-diem/README.md).
 
-**Chấm bù:** bài nào về Drive mà chưa có phiếu (hết lượt, rớt mạng, học sinh đóng trang sớm) thì được xếp hàng chờ. Google tự kiểm tra mỗi 15 phút: còn lượt thì chấm sau khoảng 20–35 phút, hết lượt thì chấm tiếp sau 7 giờ sáng hôm sau. Chấm xong có email "[Đã chấm bù]". Bài chấm bù cũng dùng lượt miễn phí của ngày hôm đó.
+**Chấm bù:** bài nào về Drive mà chưa có phiếu (hết lượt, rớt mạng, học sinh đóng trang sớm) thì được xếp hàng chờ. Google tự kiểm tra mỗi 5 phút: còn lượt thì có phiếu sau khoảng 4–10 phút, hết lượt thì chấm tiếp sau 7 giờ sáng hôm sau. Chấm xong có email "[Đã chấm bù]". Bài chấm bù cũng dùng lượt miễn phí của ngày hôm đó.
 
 ## Cài đặt (làm một lần, nên dùng máy tính)
 

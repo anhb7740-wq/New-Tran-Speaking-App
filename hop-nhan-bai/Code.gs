@@ -17,7 +17,7 @@ function caiDat() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === 'chamBu') ScriptApp.deleteTrigger(t);
   });
-  ScriptApp.newTrigger('chamBu').timeBased().everyMinutes(15).create();
+  ScriptApp.newTrigger('chamBu').timeBased().everyMinutes(5).create();
   thuMucGoc_();
   console.log('Đã bật chấm bù. Giờ vào Triển khai > Quản lý các lần triển khai để cập nhật phiên bản mới.');
 }
@@ -74,7 +74,7 @@ function luuPhieu_(bai) {
     if (!link) throw new Error('Chưa có bản ghi âm của bài này');
     if (!bai.phieu) { // máy chưa chấm được: để trong hàng chờ
       const bu = !!cho && daBatChamBu_();
-      baoEmail_(bai, link, bu ? 'Bài này chưa có phiếu chấm. Máy sẽ tự chấm bù khi có lượt (thường là sáng mai) và gửi email báo thầy cô.'
+      baoEmail_(bai, link, bu ? 'Bài này chưa có phiếu chấm. Máy sẽ tự chấm bù ' + (bai.hetLuot ? 'sáng mai (hôm nay đã hết lượt miễn phí)' : 'trong ít phút') + ' và gửi email báo thầy cô.'
         : 'Bài này máy chưa chấm được, thầy cô nghe và chấm giúp.');
       return { ok: true, bu: bu };
     }
@@ -160,18 +160,27 @@ function baoEmail_(bai, linkGhiAm, loiNhan) {
 }
 
 // ===================== 4. CHẤM BÙ =====================
-// Google tự chạy hàm này mỗi 15 phút. Không có bài chờ thì dừng ngay, không tốn lượt chấm.
+// Google tự chạy hàm này mỗi 5 phút. Không có bài chờ thì dừng ngay, không tốn lượt chấm.
 function chamBu() {
   const kho = PropertiesService.getScriptProperties(), batDau = Date.now();
   if (Number(kho.getProperty('nghi_den') || 0) > batDau) return; // hôm nay hết lượt rồi
-  const cho = hangCho_().filter(function (b) { return batDau - b.luc > 20 * 60000; }); // có thể app còn đang chấm
+  const cho = hangCho_().filter(function (b) { return batDau - b.luc > 3 * 60000; }); // có thể app còn đang chấm
+  if (!cho.length) return;
+  const cache = CacheService.getScriptCache();
+  if (cache.get('dang_cham_bu')) return; // lượt trước chưa xong, tránh chấm trùng
+  cache.put('dang_cham_bu', '1', 360);
+  try { chamHangCho_(cho, kho, batDau); } finally { cache.remove('dang_cham_bu'); }
+}
+
+function chamHangCho_(cho, kho, batDau) {
   for (let i = 0; i < cho.length && Date.now() - batDau < 3 * 60000; i++) { // Google chỉ cho chạy 6 phút một lần
     const bai = cho[i];
+    if (!docCho_(bai.ma)) continue; // app vừa gửi phiếu xong
     try {
       const file = DriveApp.getFileById(bai.file);
       if (file.isTrashed()) { boCho_(bai.ma); continue; } // thầy cô đã xóa bài này
       const phieu = chamFile_(bai, file.getBlob().getBytes());
-      if (phieu) luuPhieu_(Object.assign({}, bai, { phieu: phieu, chamBu: true }));
+      if (phieu) { luuPhieu_(Object.assign({}, bai, { phieu: phieu, chamBu: true })); boCho_(bai.ma); }
       else thoiCham_(bai, 'Máy không nghe thấy tiếng nói trong bài này, thầy cô nghe lại giúp.');
     } catch (loi) {
       console.error(bai.ma, loi);
@@ -179,9 +188,10 @@ function chamBu() {
         kho.setProperty('nghi_den', String((Math.floor(Date.now() / 86400000) + 1) * 86400000 + 5 * 60000));
         return;
       }
+      if (!docCho_(bai.ma)) continue; // trong lúc đó app đã gửi phiếu, đừng xếp lại hàng
       bai.lan = (bai.lan || 0) + 1;
-      if (bai.lan >= 20) thoiCham_(bai, 'Máy đã thử nhiều lần mà chưa chấm được bài này, thầy cô nghe và chấm giúp.');
-      else kho.setProperty('cho_' + bai.ma, JSON.stringify(bai, function (k, v) { return k === 'nghe' ? undefined : v; }));
+      if (bai.lan >= 36) thoiCham_(bai, 'Máy đã thử nhiều lần mà chưa chấm được bài này, thầy cô nghe và chấm giúp.');
+      else ghiCho_(bai); // câu nào nghe được rồi thì lần sau khỏi nghe lại
     }
   }
 }
@@ -189,13 +199,14 @@ function chamBu() {
 function chamFile_(bai, bytes) {
   // Cắt từng câu ra khỏi file chung rồi cho máy nghe, mỗi lượt 5 câu
   const cau = bai.cau.filter(function (c) { return !c.silent; });
-  for (let i = 0; i < cau.length; i += 5) {
-    const nhom = cau.slice(i, i + 5);
+  const canNghe = cau.filter(function (c) { return !c.nghe; }); // app nghe rồi thì dùng luôn
+  for (let i = 0; i < canNghe.length; i += 5) {
+    const nhom = canNghe.slice(i, i + 5);
     goiMay_(nhom.map(function (c) {
       let doan = bytes.slice(c.tu, c.den);
       if (bai.loai === 'wav') doan = dauWav_(bytes, doan.length).concat(doan);
       return { url: '/nghe?type=' + bai.loai, noiDung: Utilities.base64Encode(doan) };
-    })).forEach(function (kq, j) { nhom[j].nghe = kq; });
+    })).forEach(function (kq, j) { nhom[j].nghe = gonNghe_(kq); });
   }
   const daNoi = cau.filter(function (c) { return c.nghe.text; });
   if (!daNoi.length) return null;
@@ -252,16 +263,33 @@ function dauWav_(bytes, dai) {
   return dau;
 }
 
+// Chỉ giữ những gì cần để chấm
+function gonNghe_(n) {
+  if (!n || typeof n.text !== 'string') return undefined;
+  const so = function (v) { return typeof v === 'number' && isFinite(v) ? Math.min(10, Math.max(0, v)) : null; };
+  return { text: n.text.slice(0, 3000), pronunciation: so(n.pronunciation), fluency: so(n.fluency) };
+}
+
+// Google chỉ cho mỗi mục 9 KB: bài nói dài thì bỏ phần đã nghe, lúc chấm bù nghe lại
+function ghiCho_(bai) {
+  const kho = PropertiesService.getScriptProperties(), khoa = 'cho_' + bai.ma;
+  const du = JSON.stringify(bai);
+  try {
+    if (Utilities.newBlob(du).getBytes().length < 8500) { kho.setProperty(khoa, du); return; }
+  } catch (loi) { console.warn(loi); } // kho đầy: thử lại bản gọn
+  kho.setProperty(khoa, JSON.stringify(bai, function (k, v) { return k === 'nghe' ? undefined : v; }));
+}
+
 function xepHang_(bai, file) {
   try {
     const cau = (Array.isArray(bai.cau) ? bai.cau : []).slice(0, 10).map(function (c) {
-      return { n: Math.round(Number(c.n)), question: chu_(c.question).slice(0, 200), seconds: Number(c.seconds) || 0, pauses: Number(c.pauses) || 0, silent: !!c.silent, tu: Math.round(Number(c.tu)), den: Math.round(Number(c.den)) };
+      return { n: Math.round(Number(c.n)), question: chu_(c.question).slice(0, 200), seconds: Number(c.seconds) || 0, pauses: Number(c.pauses) || 0, silent: !!c.silent, tu: Math.round(Number(c.tu)), den: Math.round(Number(c.den)), nghe: gonNghe_(c.nghe) };
     }).filter(function (c) { return c.n >= 1 && c.n <= 10 && c.tu >= 0 && c.den > c.tu; });
     if (!cau.length) return;
-    PropertiesService.getScriptProperties().setProperty('cho_' + bai.ma, JSON.stringify({
+    ghiCho_({
       ma: bai.ma, ten: bai.ten, lop: bai.lop, chuDe: bai.chuDe, soCau: bai.soCau, loai: bai.loai === 'wav' ? 'wav' : 'mp3',
       file: file.getId(), link: file.getUrl(), luc: Date.now(), cau: cau
-    }));
+    });
   } catch (loi) { console.error(loi); } // không xếp hàng được thì bản ghi âm vẫn đã lưu
 }
 
