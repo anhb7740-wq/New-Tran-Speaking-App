@@ -33,8 +33,13 @@ const AI_GRADER_URL = "https://newtran-cham-diem.xxxx.workers.dev";
 
 - Cloudflare tặng 10.000 đơn vị AI (neuron) mỗi ngày cho cả tài khoản, tính lại lúc 7 giờ sáng giờ Việt Nam.
 - Một bài đủ 10 câu (khoảng 3 phút nói) ước tính tốn 350–450 đơn vị, tức khoảng 22–28 bài mỗi ngày cho tất cả học sinh cộng lại.
+- Học sinh nói câu nào chấm câu đó, không cần đủ 10 câu. Bấm chấm nhiều lần thì tốn thêm một chút, vì mỗi lần máy viết lại phần nhận xét chung; câu đã nghe và đã nhận xét thì không làm lại.
 - Hết lượt thì app báo học sinh quay lại hôm sau. Ở gói Workers Free, Cloudflare không tự trừ tiền.
 - Xem đã dùng bao nhiêu: trang Cloudflare, mục **Workers AI**.
+
+## Cập nhật máy chấm
+
+Nếu cài bằng nút **Deploy to Cloudflare**, Cloudflare đã tạo một kho GitHub riêng và máy chấm chạy từ kho đó. Muốn cập nhật thì chép `worker.js` mới vào kho riêng ấy, sửa ở đây sẽ không có tác dụng.
 
 ## Tùy chọn: cho Claude chấm phần nội dung
 

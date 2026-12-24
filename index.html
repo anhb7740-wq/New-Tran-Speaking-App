@@ -125,6 +125,8 @@
       .ai-count { font-size: 13px; margin: 0 0 10px; }
       .ai-status { min-height: 1.4em; margin-top: 8px; }
       .ai-progress { display: none; margin-top: 6px; }
+      .ai-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+      .ai-actions [hidden] { display: none; }
       .ai-total { display: flex; align-items: center; gap: 14px; margin-top: 14px; }
       .ai-total-number { font-size: 40px; font-weight: 700; line-height: 1; color: var(--primary-dark); white-space: nowrap; }
       .ai-total-number small { font-size: 18px; font-weight: 600; color: #666; }
@@ -316,6 +318,10 @@
         <div id="aiStatus" class="status ai-status" role="status" aria-live="polite"></div>
         <div id="aiProgress" class="progress-bar-container ai-progress"><div id="aiProgressBar" class="progress-bar"></div></div>
         <div id="aiDrive" class="status" role="status" aria-live="polite"></div>
+        <div class="ai-actions">
+          <button id="aiSaveBtn" class="btn-secondary" type="button" hidden>💾 Lưu phiếu chấm</button>
+          <button id="aiSendBtn" class="btn-secondary" type="button" hidden>📤 Gửi thầy cô</button>
+        </div>
         <div id="aiResult"></div>
       </div>
 
@@ -1540,12 +1546,14 @@
 
         const byId = (id) => document.getElementById(id);
         const gradeBtn = byId("aiGradeBtn"), statusBox = byId("aiStatus"), resultBox = byId("aiResult");
-        const clips = new Map(); // số thứ tự câu -> { blob, question, cut, audio, heard }
+        const saveBtn = byId("aiSaveBtn"), sendPartBtn = byId("aiSendBtn");
+        const clips = new Map(); // số thứ tự câu -> { blob, question, cut, audio, heard, note }
         let session = 0;         // đổi chủ đề thì tăng, kết quả của chủ đề cũ bị bỏ
         let waiting = 0;
         let saving = 0;
         let grading = null;      // lần chấm đang chạy
         let lastResult = null;   // kết quả của đúng những câu đang có
+        let shown = null;        // kết quả đang hiện trên màn hình
         let readingSample = false;
 
         // ---------- Ghi riêng từng câu, song song với bản ghi nộp cho GV ----------
@@ -1585,6 +1593,7 @@
               lastResult = null;
               submitId = "";
               say("");
+              setTimeout(refresh, 1500); // app cũ đánh dấu "đủ 10 câu" chậm hơn một chút
             }
             refresh();
           };
@@ -1602,6 +1611,7 @@
           clips.clear();
           lastResult = null;
           submitId = "";
+          shown = null;
           resultBox.textContent = "";
           say("");
           driveSay("");
@@ -1745,13 +1755,16 @@
               say("Máy chưa nghe thấy tiếng nói. Con kiểm tra micro, nói to hơn rồi thử lại nhé.", true);
               return;
             }
+            // Câu nào nhận xét rồi thì giữ lại, chỉ xin nhận xét cho câu mới nói
             say("Đang chấm điểm và tìm lỗi...");
             const kq = await post("/cham", JSON.stringify({
               topic: topicName(),
-              items: spoken.map(([i, c]) => ({ n: i + 1, question: c.question, text: c.heard.text, seconds: c.audio.seconds, pauses: c.audio.pauses, clarity: c.heard.pronunciation }))
+              items: spoken.map(([i, c]) => ({ n: i + 1, question: c.question, text: c.heard.text, seconds: c.audio.seconds, pauses: c.audio.pauses, clarity: c.heard.pronunciation, detail: !c.note }))
             }), 120);
             if (mySession !== session) return;
-            const result = render(kq, list, spoken);
+            const fresh = new Map(kq.answers.map((a) => [a.n, a]));
+            spoken.forEach(([i, c]) => { c.note = c.note || fresh.get(i + 1); });
+            const result = shown = render(kq, list, spoken);
             if (list.length === clips.size && list.every(([i, c]) => clips.get(i) === c)) lastResult = result;
             say("Đã chấm xong!");
           } catch (e) {
@@ -1763,18 +1776,29 @@
         const topicName = () => { const t = topicSelect.selectedOptions[0]; return t ? t.textContent : ""; };
 
         // ---------- Gửi bản ghi âm và phiếu chấm vào Drive của thầy cô ----------
-        // Chạy thêm sau nút "Nộp bài cho GV", cách nộp cũ vẫn giữ nguyên
-        let submitId = "", sending = false;
-        sendBtn.addEventListener("click", async () => {
-          if (!DRIVE_BOX_URL.trim() || sending || !clips.size) return;
-          if (!hasCompletedTopic || !allTenQuestionsRecorded()) return; // cùng điều kiện với nút cũ
-          const who = { ten: byId("studentName").value.trim(), lop: byId("studentClass").value.trim(), chuDe: topicName().split(" - ")[0] };
-          if (!who.ten || !who.lop) return;
+        const enough = () => hasCompletedTopic && allTenQuestionsRecorded(); // cùng điều kiện với nút nộp cũ
+        const student = () => ({ ten: byId("studentName").value.trim(), lop: byId("studentClass").value.trim(), chuDe: topicName().split(" - ")[0] });
+        let submitId = "", sentId = "", sending = false; // sentId: bài đã gửi xong, khỏi gửi lại
+
+        // Nộp đủ 10 câu: chạy thêm sau nút "Nộp bài cho GV", cách nộp cũ vẫn giữ nguyên
+        sendBtn.addEventListener("click", () => { if (enough()) sendToDrive(); });
+
+        // Chưa đủ 10 câu: gửi phần đã nói
+        sendPartBtn.onclick = () => {
+          if (isRecording) return driveSay('Con bấm "Dừng & Qua câu tiếp theo" trước rồi gửi nhé.', true);
+          const who = student();
+          if (!who.ten || !who.lop) return driveSay("Con điền Họ tên và Lớp ở phía trên rồi bấm gửi lại nhé.", true);
+          sendToDrive();
+        };
+
+        async function sendToDrive() {
+          const who = student();
+          if (!DRIVE_BOX_URL.trim() || sending || !clips.size || !who.ten || !who.lop) return;
           submitId = submitId || Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12);
           const id = submitId, mySession = session;
           const note = (text, isError) => { if (mySession === session) driveSay(text, isError); };
           const box = (o) => send(DRIVE_BOX_URL.trim(), JSON.stringify({ ma: id, ...who, ...o }), 120);
-          sending = true;
+          sending = true; refresh();
           let saved = false;
           try {
             while (saving > 0) await sleep(50);
@@ -1783,7 +1807,7 @@
             for (const [, c] of list) await ready(c);
             if (list.every(([, c]) => c.audio.silent)) return note("Bản ghi âm không có tiếng nên chưa gửi về Drive được.", true);
             const file = await joinAudio(list.filter(([, c]) => c.audio.bytes));
-            await box({ viec: "ghi_am", loai: file.type, moc: file.marks, data: uint8ToBase64(file.bytes) });
+            await box({ viec: "ghi_am", loai: file.type, moc: file.marks, cau: file.cau, soCau: list.length, data: uint8ToBase64(file.bytes) });
             saved = true;
             let sheet = null;
             if (AI_GRADER_URL.trim() && mySession === session) {
@@ -1791,29 +1815,114 @@
               if (!lastResult) await startGrading();
               if (mySession === session) sheet = lastResult;
             }
-            await box({ viec: "phieu", phieu: sheet });
-            note(sheet ? "✅ Đã gửi bản ghi âm và phiếu chấm về Drive của thầy cô." : "✅ Đã gửi bản ghi âm về Drive của thầy cô.");
+            const reply = await box({ viec: "phieu", soCau: list.length, phieu: sheet });
+            if (submitId === id) sentId = id;
+            note(sheet ? "✅ Đã gửi bản ghi âm và phiếu chấm về Drive của thầy cô."
+              : "✅ Đã gửi bản ghi âm về Drive của thầy cô." + (reply.bu ? " Máy sẽ chấm bù sau, thầy cô sẽ có phiếu chấm của con." : ""));
           } catch (e) {
             console.log("Drive:", e);
-            note(saved ? "✅ Đã gửi bản ghi âm về Drive. Riêng phiếu chấm chưa gửi được." : "Chưa gửi được bản ghi âm về Drive. Con kiểm tra mạng rồi bấm Nộp bài lại nhé.", !saved);
-          } finally { sending = false; }
-        });
+            note(saved ? "✅ Đã gửi bản ghi âm về Drive. Riêng phiếu chấm chưa gửi được." : "Chưa gửi được bản ghi âm về Drive. Con kiểm tra mạng rồi bấm gửi lại nhé.", !saved);
+          } finally { sending = false; refresh(); }
+        }
 
         // Nối các câu thành một file, cách nhau 1 giây, kèm vị trí từng câu
         async function joinAudio(list) {
           const type = list[0][1].audio.type; // các câu luôn cùng một loại, vì thư viện MP3 chỉ tải một lần
           const body = (a) => type === "wav" ? a.bytes.subarray(44) : a.bytes; // bỏ phần đầu của từng file WAV
           const gap = body(await encode(new Int16Array(RATE)));
-          const parts = [], marks = [];
-          let t = 0;
+          const parts = [], marks = [], cau = []; // cau: chỗ của từng câu trong file, để máy chấm bù cắt ra nghe
+          let t = 0, pos = type === "wav" ? 44 : 0;
           for (const [i, c] of list) {
             marks.push(`Câu ${i + 1} ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`);
-            parts.push(body(c.audio), gap);
+            const bytes = body(c.audio);
+            cau.push({ n: i + 1, question: c.question, seconds: c.audio.seconds, pauses: c.audio.pauses, silent: c.audio.silent, tu: pos, den: pos + bytes.length });
+            pos += bytes.length + gap.length;
+            parts.push(bytes, gap);
             t += c.audio.seconds + 1;
           }
           let blob = new Blob(parts);
           if (type === "wav") blob = encodeWav(new Int16Array(await blob.arrayBuffer()), RATE);
-          return { type, marks: marks.join(", "), bytes: new Uint8Array(await blob.arrayBuffer()) };
+          return { type, cau, marks: marks.join(", "), bytes: new Uint8Array(await blob.arrayBuffer()) };
+        }
+
+        // ---------- Lưu phiếu chấm về máy học sinh (một tấm ảnh dài) ----------
+        saveBtn.onclick = async () => {
+          if (!shown) return;
+          const who = student();
+          const canvas = drawSheet(shown, who);
+          const blob = await new Promise((ok) => canvas.toBlob(ok, "image/png"));
+          if (!blob) return say("Máy này chưa lưu được phiếu. Con chụp màn hình giúp thầy cô nhé.", true);
+          const name = ["Phiếu chấm", who.ten, who.chuDe].filter(Boolean).join(" - ").replace(/[\\/:*?"<>|]/g, " ") + ".png";
+          const file = new File([blob], name, { type: "image/png" });
+          const iphone = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
+          if (iphone && navigator.canShare && navigator.canShare({ files: [file] })) { // iPhone: bảng chia sẻ có nút "Lưu hình ảnh"
+            try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === "AbortError") return; }
+          }
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(blob); a.download = name;
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+          say("Đã lưu phiếu chấm vào mục Tải xuống của máy.");
+        };
+
+        function drawSheet(r, who) {
+          const W = 1080, PAD = 60, FONT = '"Inter", system-ui, sans-serif';
+          const num = (n) => String(n).replace(".", ",");
+          const ctx = document.createElement("canvas").getContext("2d");
+          const rows = [];
+          let y = PAD;
+          // Mỗi dòng gồm các đoạn chữ [nội dung, màu, đậm, gạch bỏ], tự xuống hàng khi hết chỗ
+          const line = (runs, { size = 32, gap = 14, indent = 0, bg } = {}) => {
+            const height = Math.round(size * 1.45), left = PAD + indent, right = W - PAD - (bg ? 20 : 0);
+            const top = y;
+            let x = left;
+            for (const [text, color = "#333", bold, strike] of runs) {
+              const font = `${bold ? 700 : 400} ${size}px ${FONT}`;
+              ctx.font = font;
+              for (const word of String(text == null ? "" : text).match(/\S*\s*/g)) {
+                const w = ctx.measureText(word.trimEnd()).width;
+                if (x > left && x + w > right) { x = left; y += height; }
+                rows.push({ word, x, y, font, color, size, strike, w });
+                x += ctx.measureText(word).width;
+              }
+            }
+            y += height + gap;
+            if (bg) rows.unshift({ bg, x: left - 20, y: top - 14, w: W - PAD - left + 20, h: y - top - gap + 18 });
+          };
+          const head = (text) => { y += 20; line([[text, "#0277a8", true]], { size: 38 }); };
+
+          line([["PHIẾU CHẤM BÀI NÓI", "#e85a4f", true]], { size: 48 });
+          line([[[who.ten && "Học sinh: " + who.ten, who.lop && "Lớp: " + who.lop, "Chủ đề: " + who.chuDe, new Date().toLocaleDateString("vi-VN")].filter(Boolean).join("  |  "), "#333", true]]);
+          line([["Điểm AI (tham khảo): ", "#333", true], [num(r.total) + "/10", "#e85a4f", true], [`  chấm trên ${r.answers.filter((a) => a.said).length}/${TOTAL_QUESTIONS} câu`]], { size: 36 });
+          line([[CRITERIA.filter(([k]) => k in r.scores).map(([k, name]) => `${name} ${num(r.scores[k])}`).join(", ")]]);
+          line([["Nhận xét: ", "#333", true], [r.summary]], { indent: 20, bg: "#e8f5e8", gap: 24 });
+          r.tips.forEach((t) => line([["• " + t]], { indent: 20 }));
+          head("Sửa từng câu");
+          r.answers.forEach((a) => {
+            line([[`Câu ${a.n}. ${a.question}`, "#333", true]], { gap: 8 });
+            if (!a.said || !a.errors) { line([["Máy chưa nghe rõ câu này.", "#c62828"]], { gap: 30 }); return; }
+            line([["Con nói: ", "#333", true], [a.said]], { gap: 8 });
+            a.errors.forEach((e) => line([["✗ ", "#c62828"], [e.wrong, "#c62828", false, true], ["  →  "], [e.right, "#1b8f3b", true], [e.why ? "  (" + e.why + ")" : "", "#555"]], { indent: 24, gap: 8 }));
+            if (a.comment) line([[a.comment]], { gap: 16 });
+            if (a.better) line([["Nói hay hơn: ", "#0277a8", true], [a.better], [a.better_vi ? "  (" + a.better_vi + ")" : "", "#555"]], { indent: 20, bg: "#e0f7ff", gap: 34 });
+          });
+          if (r.practice && r.practice.length) { head("Từ và cụm từ nên luyện thêm"); line([[r.practice.join("; ") + "."]]); }
+          line([["New Tran English. Phiếu do AI chấm, để con tham khảo và luyện tập.", "#777"]], { size: 26 });
+
+          const H = y + PAD - 14, scale = Math.min(1, Math.sqrt(16e6 / (W * H))); // iPhone giới hạn cỡ ảnh
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.floor(W * scale); canvas.height = Math.floor(H * scale);
+          const c = canvas.getContext("2d");
+          c.scale(scale, scale);
+          c.fillStyle = "#fff"; c.fillRect(0, 0, W, H);
+          c.textBaseline = "top";
+          rows.forEach((o) => {
+            c.fillStyle = o.bg || o.color;
+            if (o.bg) return c.fillRect(o.x, o.y, o.w, o.h);
+            c.font = o.font; c.fillText(o.word, o.x, o.y);
+            if (o.strike) c.fillRect(o.x, o.y + o.size * 0.55, o.w, 2);
+          });
+          return canvas;
         }
 
         // ---------- Hiện kết quả ----------
@@ -1837,7 +1946,6 @@
           const rows = CRITERIA.filter(([k]) => typeof scores[k] === "number");
           const total = half(rows.reduce((s, [k]) => s + scores[k], 0) / rows.length);
           const label = total >= 8 ? "Giỏi lắm!" : total >= 6.5 ? "Khá tốt!" : total >= 5 ? "Cố lên nào!" : "Mình luyện thêm nhé!";
-          const answers = new Map(kq.answers.map((a) => [a.n, a]));
           let opened = false;
 
           resultBox.innerHTML = `
@@ -1854,7 +1962,7 @@
             </div>
             <div class="label" style="margin-top:14px;">Sửa từng câu (bấm vào câu để xem)</div>
             ${list.map(([i, c]) => {
-              const a = answers.get(i + 1);
+              const a = c.note;
               if (!c.heard || !c.heard.text || !a) {
                 return `<details class="ai-q"><summary>Câu ${i + 1} · <span class="status-error">chưa nghe rõ</span></summary>
                   <div class="ai-q-body">Con chọn lại câu này ở Bước 1, nói to hơn rồi chấm lại nhé.</div></details>`;
@@ -1877,7 +1985,7 @@
           return { // dùng để làm phiếu chấm gửi thầy cô
             total, scores: Object.fromEntries(rows.map(([k]) => [k, half(scores[k])])),
             summary: kq.summary, overview: kq.overview, tips: kq.tips, practice: kq.practice,
-            answers: list.map(([i, c]) => ({ n: i + 1, question: c.question, said: (c.heard && c.heard.text) || "", ...answers.get(i + 1) }))
+            answers: list.map(([i, c]) => ({ n: i + 1, question: c.question, said: (c.heard && c.heard.text) || "", ...c.note }))
           };
         }
 
@@ -1934,10 +2042,16 @@
           const n = clips.size;
           byId("aiCount").textContent = !n
             ? "Con trả lời câu hỏi ở Bước 3 trước, AI sẽ nghe rồi chấm điểm và sửa lỗi."
+            : lastResult && n < TOTAL_QUESTIONS ? `Đã chấm ${n}/${TOTAL_QUESTIONS} câu. Con nói thêm câu nào thì bấm chấm tiếp câu đó nhé.`
             : lastResult ? "Muốn điểm cao hơn, con chọn lại câu ở Bước 1, nói lại rồi chấm tiếp nhé."
-            : n < TOTAL_QUESTIONS ? `Đã có ${n}/${TOTAL_QUESTIONS} câu. Nói đủ ${TOTAL_QUESTIONS} câu rồi chấm một lần là tốt nhất.`
+            : n < TOTAL_QUESTIONS ? `Đã nói ${n}/${TOTAL_QUESTIONS} câu. Con bấm chấm luôn được, không cần đủ ${TOTAL_QUESTIONS} câu.`
             : `Đã đủ ${TOTAL_QUESTIONS} câu, con bấm chấm điểm nhé!`;
           gradeBtn.disabled = !!grading || !n || !!lastResult;
+          saveBtn.hidden = !shown;
+          // Đủ 10 câu thì dùng nút "Nộp bài cho GV" như trước
+          sendPartBtn.hidden = !DRIVE_BOX_URL.trim() || !n || enough();
+          sendPartBtn.disabled = sending || (!!submitId && submitId === sentId);
+          sendPartBtn.textContent = `📤 Gửi thầy cô ${n} câu đã nói`;
         }
         refresh();
       })();

@@ -1,28 +1,46 @@
 // ===================== HỘP NHẬN BÀI – NEW TRAN =====================
-// Chạy trong tài khoản Google của thầy cô. Khi học sinh bấm "Nộp bài cho GV":
+// Chạy trong tài khoản Google của thầy cô. Khi học sinh nộp bài:
 //   1. Lưu bản ghi âm MP3 vào Drive:  New Tran - Bài nói học sinh / Lớp 7A / ...
 //   2. Lưu phiếu chấm (Google Tài liệu) cạnh bản ghi âm
 //   3. Gửi email báo cho chính thầy cô, kèm hai đường link
+//   4. Bài nào chưa có phiếu (hết lượt, rớt mạng, đóng trang sớm) thì tự chấm bù sau
 // Mọi file để riêng tư, chỉ tài khoản này mở được.
 
 const TEN_THU_MUC = 'New Tran - Bài nói học sinh';
+const MAY_CHAM = 'https://newtran-cham-diem.anhb7740.workers.dev';
 const GUI_EMAIL = true;          // đổi thành false nếu không muốn nhận email
 const TOI_DA_MOI_NGAY = 200;     // chặn người lạ gửi rác làm đầy Drive
 const TOI_DA_BYTE = 20 * 1024 * 1024;
 
-function doGet() {
+// Chạy hàm này MỘT LẦN trong trình soạn mã để cấp quyền và bật chấm bù
+function caiDat() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'chamBu') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('chamBu').timeBased().everyMinutes(15).create();
   thuMucGoc_();
-  return HtmlService.createHtmlOutput('<h2>✅ Hộp nhận bài New Tran đang chạy</h2><p>Bài mới sẽ nằm trong thư mục "' + TEN_THU_MUC + '" trên Drive của thầy cô.</p>');
+  console.log('Đã bật chấm bù. Giờ vào Triển khai > Quản lý các lần triển khai để cập nhật phiên bản mới.');
+}
+
+function daBatChamBu_() {
+  return ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'chamBu'; });
+}
+
+function doGet() {
+  return ContentService.createTextOutput('✅ Hộp nhận bài New Tran đang chạy\n' +
+    (daBatChamBu_() ? '✅ Chấm bù: đã bật, đang có ' + hangCho_().length + ' bài chờ phiếu' : '➖ Chấm bù: chưa bật. Mở mã này trong Google Script, chọn hàm caiDat rồi bấm Chạy.'));
 }
 
 function doPost(e) {
   try {
     const bai = JSON.parse(e.postData.contents);
     if (!/^[A-Za-z0-9-]{8,60}$/.test(bai.ma || '')) throw new Error('Thiếu mã bài nộp');
+    delete bai.luc; delete bai.chamBu; // hai mục này chỉ máy tự ghi
     bai.ten = sach_(bai.ten, 60);
     bai.lop = sach_(bai.lop, 20);
     bai.chuDe = sach_(bai.chuDe, 80) || 'Speaking';
     if (!bai.ten || !bai.lop) throw new Error('Thiếu tên hoặc lớp');
+    bai.soCau = Math.min(10, Math.max(1, Math.round(Number(bai.soCau)) || 10));
 
     if (bai.viec === 'ghi_am') return traLoi_(luuGhiAm_(bai));
     if (bai.viec === 'phieu') return traLoi_(luuPhieu_(bai));
@@ -43,6 +61,7 @@ function luuGhiAm_(bai) {
     const blob = Utilities.newBlob(bytes, laMp3 ? 'audio/mpeg' : 'audio/wav', tenBai_(bai) + (laMp3 ? '.mp3' : '.wav'));
     const file = thuMucLop_(bai.lop).createFile(blob);
     file.setDescription('Vị trí từng câu: ' + chu_(bai.moc).slice(0, 400)); // ví dụ: Câu 1 0:00, Câu 2 0:08
+    xepHang_(bai, file);
     return { ok: true, link: file.getUrl() };
   });
 }
@@ -50,18 +69,22 @@ function luuGhiAm_(bai) {
 // ===================== 2. PHIẾU CHẤM =====================
 function luuPhieu_(bai) {
   return motLan_((bai.phieu ? 'phieu_' : 'chuacham_') + bai.ma, function () {
-    const ghiAm = JSON.parse(CacheService.getScriptCache().get('ghiam_' + bai.ma) || '{}');
-    if (!ghiAm.link) throw new Error('Chưa có bản ghi âm của bài này');
-    let link = '';
-    if (bai.phieu) {
-      const doc = DocumentApp.create('Phiếu chấm - ' + tenBai_(bai));
-      vietPhieu_(doc.getBody(), bai);
-      doc.saveAndClose();
-      const file = DriveApp.getFileById(doc.getId());
-      file.moveTo(thuMucLop_(bai.lop));
-      link = file.getUrl();
+    const cho = docCho_(bai.ma);
+    const link = cho ? cho.link : JSON.parse(CacheService.getScriptCache().get('ghiam_' + bai.ma) || '{}').link;
+    if (!link) throw new Error('Chưa có bản ghi âm của bài này');
+    if (!bai.phieu) { // máy chưa chấm được: để trong hàng chờ
+      const bu = !!cho && daBatChamBu_();
+      baoEmail_(bai, link, bu ? 'Bài này chưa có phiếu chấm. Máy sẽ tự chấm bù khi có lượt (thường là sáng mai) và gửi email báo thầy cô.'
+        : 'Bài này máy chưa chấm được, thầy cô nghe và chấm giúp.');
+      return { ok: true, bu: bu };
     }
-    baoEmail_(bai, ghiAm.link, link);
+    const doc = DocumentApp.create('Phiếu chấm - ' + tenBai_(bai));
+    vietPhieu_(doc.getBody(), bai);
+    doc.saveAndClose();
+    const file = DriveApp.getFileById(doc.getId());
+    file.moveTo(thuMucLop_(bai.lop));
+    boCho_(bai.ma);
+    baoEmail_(bai, link, 'Xem phiếu chấm: ' + file.getUrl());
     return { ok: true };
   });
 }
@@ -75,7 +98,8 @@ function vietPhieu_(body, bai) {
   body.appendParagraph('Học sinh: ' + bai.ten + ' | Lớp: ' + bai.lop + ' | Chủ đề: ' + bai.chuDe).editAsText().setBold(true).setItalic(true);
 
   body.appendParagraph('1. Đánh Giá Tổng Quan').setHeading(H.HEADING2);
-  dong_(body, 'Điểm AI (tham khảo): ', so_(p.total) + '/10. Phát âm ' + so_(diem.pronunciation) + ', trôi chảy ' + so_(diem.fluency) +
+  const daNoi = cau.filter(function (c) { return c.said; }).length;
+  dong_(body, 'Điểm AI (tham khảo): ', so_(p.total) + '/10, chấm trên ' + daNoi + '/10 câu. Phát âm ' + so_(diem.pronunciation) + ', trôi chảy ' + so_(diem.fluency) +
     ', ngữ pháp ' + so_(diem.grammar) + ', từ vựng ' + so_(diem.vocabulary) + ', đúng ý ' + so_(diem.relevance) + '.');
   bang_(body, ['Tiêu chí', 'Nhận xét'], [
     ['Nội dung', chu_(tq.content || p.summary)],
@@ -123,17 +147,133 @@ function bang_(body, dau, hang, cotDam) {
 }
 
 // ===================== 3. EMAIL BÁO =====================
-function baoEmail_(bai, linkGhiAm, linkPhieu) {
+function baoEmail_(bai, linkGhiAm, loiNhan) {
   if (!GUI_EMAIL) return;
   try {
     MailApp.sendEmail({
       to: Session.getEffectiveUser().getEmail(),
-      subject: '[Bài nói mới] ' + bai.ten + ' - Lớp ' + bai.lop + (linkPhieu ? ' - ' + so_(bai.phieu.total) + '/10' : ''),
-      body: 'Chủ đề: ' + bai.chuDe + '\n\nNghe bản ghi âm: ' + linkGhiAm + '\n' +
-        (linkPhieu ? 'Xem phiếu chấm: ' + linkPhieu : 'Bài này máy chưa chấm được, thầy cô nghe và chấm giúp.')
+      subject: (bai.chamBu ? '[Đã chấm bù] ' : '[Bài nói mới] ') + bai.ten + ' - Lớp ' + bai.lop + (bai.soCau < 10 ? ' - ' + bai.soCau + '/10 câu' : '') +
+        (bai.phieu ? ' - ' + so_(bai.phieu.total) + ' điểm' : ''),
+      body: 'Chủ đề: ' + bai.chuDe + '\n\nNghe bản ghi âm: ' + linkGhiAm + '\n' + loiNhan
     });
   } catch (loi) { console.error(loi); } // không gửi được email thì bài vẫn đã nằm trong Drive
 }
+
+// ===================== 4. CHẤM BÙ =====================
+// Google tự chạy hàm này mỗi 15 phút. Không có bài chờ thì dừng ngay, không tốn lượt chấm.
+function chamBu() {
+  const kho = PropertiesService.getScriptProperties(), batDau = Date.now();
+  if (Number(kho.getProperty('nghi_den') || 0) > batDau) return; // hôm nay hết lượt rồi
+  const cho = hangCho_().filter(function (b) { return batDau - b.luc > 20 * 60000; }); // có thể app còn đang chấm
+  for (let i = 0; i < cho.length && Date.now() - batDau < 3 * 60000; i++) { // Google chỉ cho chạy 6 phút một lần
+    const bai = cho[i];
+    try {
+      const file = DriveApp.getFileById(bai.file);
+      if (file.isTrashed()) { boCho_(bai.ma); continue; } // thầy cô đã xóa bài này
+      const phieu = chamFile_(bai, file.getBlob().getBytes());
+      if (phieu) luuPhieu_(Object.assign({}, bai, { phieu: phieu, chamBu: true }));
+      else thoiCham_(bai, 'Máy không nghe thấy tiếng nói trong bài này, thầy cô nghe lại giúp.');
+    } catch (loi) {
+      console.error(bai.ma, loi);
+      if (loi.hetLuot) { // lượt mới có lúc 0 giờ quốc tế, tức 7 giờ sáng Việt Nam
+        kho.setProperty('nghi_den', String((Math.floor(Date.now() / 86400000) + 1) * 86400000 + 5 * 60000));
+        return;
+      }
+      bai.lan = (bai.lan || 0) + 1;
+      if (bai.lan >= 20) thoiCham_(bai, 'Máy đã thử nhiều lần mà chưa chấm được bài này, thầy cô nghe và chấm giúp.');
+      else kho.setProperty('cho_' + bai.ma, JSON.stringify(bai, function (k, v) { return k === 'nghe' ? undefined : v; }));
+    }
+  }
+}
+
+function chamFile_(bai, bytes) {
+  // Cắt từng câu ra khỏi file chung rồi cho máy nghe, mỗi lượt 5 câu
+  const cau = bai.cau.filter(function (c) { return !c.silent; });
+  for (let i = 0; i < cau.length; i += 5) {
+    const nhom = cau.slice(i, i + 5);
+    goiMay_(nhom.map(function (c) {
+      let doan = bytes.slice(c.tu, c.den);
+      if (bai.loai === 'wav') doan = dauWav_(bytes, doan.length).concat(doan);
+      return { url: '/nghe?type=' + bai.loai, noiDung: Utilities.base64Encode(doan) };
+    })).forEach(function (kq, j) { nhom[j].nghe = kq; });
+  }
+  const daNoi = cau.filter(function (c) { return c.nghe.text; });
+  if (!daNoi.length) return null;
+
+  const kq = goiMay_([{ url: '/cham', noiDung: JSON.stringify({
+    topic: bai.chuDe,
+    items: daNoi.map(function (c) {
+      return { n: c.n, question: c.question, text: c.nghe.text, seconds: c.seconds, pauses: c.pauses, clarity: c.nghe.pronunciation };
+    })
+  }) }])[0];
+
+  // Cùng cách tính điểm với app
+  const trungBinh = function (muc) {
+    let tong = 0, giay = 0;
+    daNoi.forEach(function (c) {
+      if (typeof c.nghe[muc] !== 'number') return;
+      tong += c.nghe[muc] * c.seconds; giay += c.seconds;
+    });
+    return giay ? tong / giay : null;
+  };
+  const nua = function (n) { return Math.round(n * 2) / 2; };
+  const phatAm = trungBinh('pronunciation'), troiChay = trungBinh('fluency');
+  const diem = Object.assign({}, kq.scores, { fluency: troiChay === null ? kq.scores.fluency : (troiChay + kq.scores.fluency) / 2 });
+  if (phatAm !== null) diem.pronunciation = phatAm;
+  const muc = Object.keys(diem);
+  const total = nua(muc.reduce(function (t, k) { return t + diem[k]; }, 0) / muc.length);
+  muc.forEach(function (k) { diem[k] = nua(diem[k]); });
+  return {
+    total: total, scores: diem, summary: kq.summary, overview: kq.overview, tips: kq.tips, practice: kq.practice,
+    answers: bai.cau.map(function (c) {
+      const nhanXet = kq.answers.filter(function (a) { return a.n === c.n; })[0];
+      return Object.assign({ n: c.n, question: c.question, said: (c.nghe && c.nghe.text) || '' }, nhanXet);
+    })
+  };
+}
+
+function goiMay_(ds) {
+  return UrlFetchApp.fetchAll(ds.map(function (x) {
+    return { url: MAY_CHAM + x.url, method: 'post', contentType: 'text/plain;charset=utf-8', payload: x.noiDung, muteHttpExceptions: true };
+  })).map(function (r) {
+    let kq;
+    try { kq = JSON.parse(r.getContentText()); } catch (e) { throw new Error('Máy chấm trả lời lạ: ' + r.getResponseCode()); }
+    if (!kq.ok) { const loi = new Error('Máy chấm: ' + kq.code); loi.hetLuot = kq.code === 'het_luot'; throw loi; }
+    return kq;
+  });
+}
+
+// Mỗi câu WAV cần phần đầu file riêng: chép từ file chung rồi sửa độ dài
+function dauWav_(bytes, dai) {
+  const dau = bytes.slice(0, 44);
+  [[4, dai + 36], [40, dai]].forEach(function (o) {
+    for (let i = 0; i < 4; i++) dau[o[0] + i] = (o[1] >> (8 * i)) << 24 >> 24; // byte của Google có dấu: -128 đến 127
+  });
+  return dau;
+}
+
+function xepHang_(bai, file) {
+  try {
+    const cau = (Array.isArray(bai.cau) ? bai.cau : []).slice(0, 10).map(function (c) {
+      return { n: Math.round(Number(c.n)), question: chu_(c.question).slice(0, 200), seconds: Number(c.seconds) || 0, pauses: Number(c.pauses) || 0, silent: !!c.silent, tu: Math.round(Number(c.tu)), den: Math.round(Number(c.den)) };
+    }).filter(function (c) { return c.n >= 1 && c.n <= 10 && c.tu >= 0 && c.den > c.tu; });
+    if (!cau.length) return;
+    PropertiesService.getScriptProperties().setProperty('cho_' + bai.ma, JSON.stringify({
+      ma: bai.ma, ten: bai.ten, lop: bai.lop, chuDe: bai.chuDe, soCau: bai.soCau, loai: bai.loai === 'wav' ? 'wav' : 'mp3',
+      file: file.getId(), link: file.getUrl(), luc: Date.now(), cau: cau
+    }));
+  } catch (loi) { console.error(loi); } // không xếp hàng được thì bản ghi âm vẫn đã lưu
+}
+
+function hangCho_() {
+  const tatCa = PropertiesService.getScriptProperties().getProperties();
+  return Object.keys(tatCa).filter(function (k) { return k.indexOf('cho_') === 0; })
+    .map(function (k) { return JSON.parse(tatCa[k]); })
+    .sort(function (a, b) { return a.luc - b.luc; });
+}
+function docCho_(ma) { return JSON.parse(PropertiesService.getScriptProperties().getProperty('cho_' + ma) || 'null'); }
+function boCho_(ma) { PropertiesService.getScriptProperties().deleteProperty('cho_' + ma); }
+function thoiCham_(bai, loiNhan) { boCho_(bai.ma); baoEmail_(bai, bai.link, loiNhan); }
 
 // ===================== TIỆN ÍCH =====================
 // App gửi lại do mạng chập chờn thì không tạo file trùng.
@@ -184,7 +324,7 @@ function timHoacTao_(cha, ten) {
 }
 
 function tenBai_(bai) {
-  return bai.ten + ' - ' + bai.chuDe + ' - ' + Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', "dd-MM-yyyy HH'h'mm");
+  return bai.ten + ' - ' + bai.chuDe + (bai.soCau < 10 ? ' (' + bai.soCau + ' câu)' : '') + ' - ' + Utilities.formatDate(new Date(bai.luc || Date.now()), 'Asia/Ho_Chi_Minh', "dd-MM-yyyy HH'h'mm");
 }
 
 function chu_(s) { return String(s === null || s === undefined ? '' : s).slice(0, 4000); }
