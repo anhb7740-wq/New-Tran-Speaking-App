@@ -96,6 +96,8 @@
       .clock.low { color: var(--yellow); }
       .wave { width: 100%; height: 54px; display: block; }
       .controls { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; min-height: 48px; }
+      .mini-clock { display: none; font-weight: 700; font-size: 20px; min-width: 52px; text-align: center; }
+      #draft { margin-top: 14px; }
       .steps { list-style: none; margin: 0; padding: 0; }
       .steps li { display: flex; gap: 10px; align-items: center; padding: 6px 0; color: var(--ink-soft); font-size: 15px; }
       .steps li + li { border-top: 1px solid var(--line); }
@@ -155,6 +157,9 @@
         .clock { font-size: 36px; }
         .controls { position: sticky; bottom: 0; background: var(--page); padding: 10px 0 calc(10px + env(safe-area-inset-bottom)); }
         .controls .btn { flex: 1 1 auto; }
+        .mini-clock { display: block; }
+        .stage.topic #bigTeacher { display: none; } /* đang nháp hoặc đang nói Phần 2: nhường chỗ cho đề */
+        .stage.topic .chalk { grid-column: 1 / -1; }
       }
       @media (max-width: 620px) {
         main { padding-top: 18px; }
@@ -211,7 +216,7 @@
               <label><input type="radio" name="teacher" value="anna" checked /><span>Cô Anna, giọng Mỹ</span></label>
               <label><input type="radio" name="teacher" value="ben" /><span>Thầy Ben, giọng Anh</span></label>
             </div></fieldset>
-            <fieldset id="partPick"><legend>Phần muốn luyện</legend><div class="pick">
+            <fieldset id="partPick"><legend>Phần muốn làm</legend><div class="pick">
               <label><input type="radio" name="part" value="0" checked /><span>Cả bài</span></label>
               <label><input type="radio" name="part" value="1" /><span>Phần 1: hỏi đáp</span></label>
               <label><input type="radio" name="part" value="2" /><span>Phần 2: nói theo chủ đề</span></label>
@@ -248,6 +253,8 @@
               </div>
             </div>
             <div class="controls" id="controls"></div>
+            <div class="sheet" id="draft" hidden><label class="f">Nháp của con (viết ra giấy cũng được)<textarea id="draftText" rows="7" lang="en" spellcheck="false" maxlength="4000"></textarea></label>
+              <p class="soft small">Nháp chỉ hiện trên máy này, không gửi cho thầy cô.</p></div>
             <div id="feedback"></div>
           </div>
           <aside class="sheet"><h3 id="stepsTitle"></h3><ol class="steps" id="steps"></ol>
@@ -317,8 +324,11 @@
       // ===================== CẤU HÌNH =====================
       const AI_GRADER_URL = "https://newtran-cham-diem.anhb7740.workers.dev"; // máy chấm dùng chung với các app cũ
       const DRIVE_BOX_URL = "https://script.google.com/macros/s/AKfycbzbQCaOE6C-UdxrUhjFAFjSPMj_bt3cQpHPhRai9TqHN42lq1Lyd2NvI8gJPLXNBrnO/exec"; // hộp nhận bài dùng chung
-      const ANSWER_SECONDS = { 1: 30, 2: 120, 3: 60 }; // thời gian trả lời mỗi câu của từng phần
-      const PREP_SECONDS = 60;      // chuẩn bị trước Phần 2
+      // answer: số giây trả lời mỗi câu của Phần 1, 2, 3. prep: số giây chuẩn bị trước Phần 2 (chưa ghi âm)
+      const TIMES = { answer: { 1: 30, 2: 120, 3: 60 }, prep: 60 };
+      // Lớp 8 theo dạng thi trình bày: 5 phút viết nháp chưa ghi âm, rồi nói 3 phút có ghi âm
+      const TIMES_8 = { answer: { 1: 30, 2: 180, 3: 60 }, prep: 300, talk: true };
+      const timesOf = (grade) => Number(grade) === 8 ? TIMES_8 : TIMES;
       const REPLAYS = 1;            // khi thi được nghe lại câu hỏi mấy lần
       const PRACTICE_PER_DAY = 20;  // khi luyện, mỗi máy được chấm tối đa mấy câu một ngày (lượt miễn phí chung cho mọi lớp)
 
@@ -385,6 +395,7 @@
       const vn = (s) => esc(s).replace(/(^|[\s;(])-(?=[a-z])/g, "$1\u2011"); // giữ "-ing", "-s" không bị ngắt dòng
       const half = (n) => Math.round(n * 2) / 2;
       const show = (n) => String(half(n)).replace(".", ",");
+      const span = (s) => s % 60 ? s + " giây" : s / 60 + " phút"; // 180 -> "3 phút"
       const mmss = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
       const store = {
         get(key, other) { try { return JSON.parse(localStorage.getItem("NTPN_" + key)) ?? other; } catch (e) { return other; } },
@@ -436,14 +447,14 @@
         if (!["check", "room"].includes(name)) closeMic();
         scrollTo(0, 0);
       }
-      const unsaved = () => run && run.clips.size && !run.done; // đang có bài chưa chấm, chưa nộp
+      const unsaved = () => run && !run.done && (run.clips.size || byId("draftText").value.trim()); // đang có bài chưa chấm, chưa nộp
       byId("nav").addEventListener("click", (e) => {
         const to = e.target.dataset.go;
         if (to && leaveRun()) go(to);
       });
       function leaveRun() {
         if (run && run.sending) { alert("Bài của con đang được gửi. Con đợi một chút nhé."); return false; }
-        if ((unsaved() || rec) && !confirm("Con đang làm dở bài này. Rời đi thì phần đã nói sẽ mất. Con vẫn muốn rời chứ?")) return false;
+        if ((unsaved() || rec) && !confirm("Con đang làm dở bài này. Rời đi thì phần đã làm sẽ mất. Con vẫn muốn rời chứ?")) return false;
         endTurn(); run = null;
         return true;
       }
@@ -523,24 +534,37 @@
         const items = makeItems(test), exam = mode === "exam";
         byId("checkTitle").textContent = (exam ? "Thi thử: " : "Luyện tập: ") + test.name;
         byId("checkSub").textContent = `Lớp ${test.grade}, ${items.length} câu hỏi`;
-        byId("partPick").hidden = exam || new Set(items.map((x) => x.part)).size < 2;
+        const talk = exam && !test.given && timesOf(test.grade).talk; // thi lớp 8: mặc định chỉ thi phần trình bày
+        byId("partPick").hidden = (exam && !talk) || new Set(items.map((x) => x.part)).size < 2;
         document.querySelectorAll('input[name="part"]').forEach((r) => {
-          r.checked = r.value === "0";
-          r.parentElement.hidden = r.value !== "0" && !items.some((x) => x.part === Number(r.value));
+          r.checked = r.value === (talk ? "2" : "0");
+          r.parentElement.hidden = r.value !== "0" && (talk ? r.value !== "2" : !items.some((x) => x.part === Number(r.value)));
         });
         byId("startBtn").textContent = exam ? "Bắt đầu thi" : "Vào học";
-        byId("rules").innerHTML = (exam ? [
-          `Giáo viên hỏi xong là máy tự ghi âm. Mỗi câu Phần 1 có ${ANSWER_SECONDS[1]} giây, Phần 3 có ${ANSWER_SECONDS[3]} giây.`,
-          `Phần 2 có ${PREP_SECONDS} giây chuẩn bị rồi nói tối đa ${ANSWER_SECONDS[2] / 60} phút.`,
-          `Mỗi câu hỏi được nghe lại ${REPLAYS} lần. Nói xong con bấm "Hoàn thành".`,
-          "Mỗi ngày con nộp bài được 2 lần, tính chung với app luyện nói."
-        ] : [
-          "Con nghe câu hỏi, bấm \"Bắt đầu nói\" khi đã sẵn sàng.",
-          "Nói xong con nghe lại, xem máy sửa lỗi, rồi nói lại câu đó nếu muốn.",
-          `Mỗi ngày máy chấm được ${PRACTICE_PER_DAY} câu luyện tập. Bài luyện không gửi cho thầy cô.`
-        ]).map((t) => `<li>${t}</li>`).join("");
+        renderRules();
         alertBox("micNote", ""); byId("micPlay").hidden = true;
         go("check");
+      }
+      const chosenItems = () => { const part = byId("partPick").hidden ? 0 : Number(radio("part")); return makeItems(chosen.test).filter((x) => !part || x.part === part); };
+      byId("partPick").addEventListener("change", renderRules);
+      function renderRules() {
+        const t = timesOf(chosen.test.grade), has = new Set(chosenItems().map((x) => x.part)), short = has.has(1) || has.has(3);
+        byId("checkSub").textContent = `Lớp ${chosen.test.grade}, ` + (chosenItems().length === 1 && has.has(2) ? "một bài nói theo chủ đề" : `${chosenItems().length} câu hỏi`);
+        const talk = !has.has(2) ? "" : t.talk
+          ? `${short ? "Phần 2: g" : "G"}iáo viên đọc đề xong, con có ${span(t.prep)} viết nháp, lúc này máy chưa ghi âm. Sau đó con nói tối đa ${span(t.answer[2])}, máy bắt đầu ghi âm.`
+          : `Phần 2 có ${span(t.prep)} chuẩn bị rồi nói tối đa ${span(t.answer[2])}.`;
+        byId("rules").innerHTML = (chosen.mode === "exam" ? [
+          short && `Giáo viên hỏi xong là máy tự ghi âm. Mỗi câu ${[1, 3].filter((p) => has.has(p)).map((p) => `Phần ${p} có ${span(t.answer[p])}`).join(", ")}. Mỗi câu được nghe lại ${REPLAYS} lần.`,
+          talk,
+          talk && t.talk && `Xong nháp sớm thì bấm "Bắt đầu nói". Hết ${span(t.prep)} thì giáo viên mời con nói và máy tự ghi âm.`,
+          'Nói xong con bấm "Hoàn thành".',
+          "Mỗi ngày con nộp bài được 2 lần, tính chung với app luyện nói."
+        ] : [
+          'Con nghe câu hỏi, bấm "Bắt đầu nói" khi đã sẵn sàng.',
+          t.talk && talk,
+          "Nói xong con nghe lại, xem máy sửa lỗi, rồi nói lại câu đó nếu muốn.",
+          `Mỗi ngày máy chấm được ${PRACTICE_PER_DAY} câu luyện tập, bài nói dài tính bằng vài câu. Bài luyện không gửi cho thầy cô.`
+        ]).filter(Boolean).map((s) => `<li>${s}</li>`).join("");
       }
 
       let stream = null, audioCtx = null, analyser = null, meter = 0, wakeLock = null;
@@ -682,8 +706,9 @@
       let run = null, turn = 0, rec = null, ticking = 0; // turn tăng thì mọi việc của lượt cũ tự dừng
       const face = byId("bigTeacher");
       function startRun() {
-        const { test, mode } = chosen, part = mode === "practice" ? Number(radio("part")) : 0;
-        run = { test, mode, exam: mode === "exam", items: makeItems(test).filter((x) => !part || x.part === part), i: 0, clips: new Map(), submitId: "", result: null, done: false };
+        const { test, mode } = chosen, items = chosenItems();
+        byId("draftText").value = "";
+        run = { test, mode, exam: mode === "exam", times: timesOf(test.grade), items, single: items.length === 1 && items[0].part === 2, i: 0, clips: new Map(), submitId: "", result: null, done: false };
         go("room"); ask(0);
       }
       function endTurn() {
@@ -695,10 +720,14 @@
       byId("quitBtn").addEventListener("click", () => { if (leaveRun()) go("home"); });
 
       const item = () => run.items[run.i];
+      const REC_LABEL = '<svg width="20" height="20"><use href="#mic"/></svg>Bắt đầu nói';
+      const miniClock = () => byId("controls").insertAdjacentHTML("afterbegin", '<span class="mini-clock num" aria-hidden="true"></span>');
       const buttons = (list) => {
         byId("controls").innerHTML = list.map(([id, text, kind]) => `<button class="btn ${kind || ""}" type="button" data-do="${id}">${text}</button>`).join("");
       };
-      function board({ state, text, cue, clock, wave }) {
+      function board({ state, text, cue, clock, wave, draft }) {
+        byId("draft").hidden = !draft;
+        byId("stage").classList.toggle("topic", !!(cue && clock));
         byId("stState").textContent = state;
         byId("stQ").textContent = text || ""; byId("stQ").hidden = !text;
         byId("stCue").hidden = !cue;
@@ -706,17 +735,24 @@
         byId("stClock").hidden = !clock; byId("stWave").hidden = !wave;
         if (wave) drawWave(byId("stWave")); else cancelAnimationFrame(meter);
       }
-      function renderSteps() {
+      function renderSteps(phase = 0) {
         byId("stepsTitle").textContent = run.test.name;
-        byId("steps").innerHTML = run.items.map((x, i) => `<li class="${i === run.i ? "now" : ""}"${i === run.i ? ' aria-current="step"' : ""}><span>Câu ${x.n}, phần ${x.part}</span>${run.clips.has(x.n) ? "<b>Đã nói</b>" : ""}</li>`).join("");
         byId("stPart").textContent = PART_NAME[item().part];
-        byId("stNo").textContent = `Câu ${run.i + 1}/${run.items.length}`;
+        byId("stNo").textContent = run.single ? "" : `Câu ${run.i + 1}/${run.items.length}`;
+        if (run.single && run.times.talk) { // chỉ có một bài nói: hiện các bước thay cho danh sách câu
+          byId("steps").innerHTML = ["Nghe đề", `Viết nháp, ${span(run.times.prep)}`, `Nói và ghi âm, ${span(run.times.answer[2])}`]
+            .map((s, i) => `<li class="${i === phase ? "now" : ""}"${i === phase ? ' aria-current="step"' : ""}><span>${s}</span>${i < phase ? "<b>Xong</b>" : ""}</li>`).join("");
+          return;
+        }
+        byId("steps").innerHTML = run.items.map((x, i) => `<li class="${i === run.i ? "now" : ""}"${i === run.i ? ' aria-current="step"' : ""}><span>Câu ${x.n}, phần ${x.part}</span>${run.clips.has(x.n) ? "<b>Đã nói</b>" : ""}</li>`).join("");
       }
       function countdown(seconds, onEnd) {
         const end = Date.now() + seconds * 1000, clock = byId("stClock");
         const tick = () => {
           const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
-          clock.textContent = mmss(left); clock.classList.toggle("low", left <= 10);
+          clock.textContent = mmss(left); clock.classList.toggle("low", left <= (seconds > 90 ? 30 : 10));
+          const mini = byId("controls").querySelector(".mini-clock"); // điện thoại: đồng hồ luôn nằm cạnh nút bấm
+          if (mini) mini.textContent = mmss(left);
           if (left <= 0) { clearInterval(ticking); ticking = 0; onEnd(); }
         };
         clearInterval(ticking); ticking = setInterval(tick, 200); tick();
@@ -740,19 +776,46 @@
       function waitToSpeak(x, cue, seen) {
         const q = seen ? x.q : "";
         if (run.exam && x.part !== 2) return record();
+        const { prep, talk } = run.times;
         if (run.exam) {
-          board({ state: "Con chuẩn bị ý. Hết giờ là bắt đầu nói.", text: x.q, cue, clock: true });
-          buttons([["rec", "Con sẵn sàng, nói luôn", "go"]]);
-          return countdown(PREP_SECONDS, record);
+          renderSteps(1);
+          board({ state: talk ? "Con viết nháp. Máy chưa ghi âm." : "Con chuẩn bị ý. Hết giờ là bắt đầu nói.", text: x.q, cue, clock: true, draft: talk });
+          buttons([["rec", REC_LABEL, "go"]]); miniClock();
+          return countdown(prep, inviteToSpeak);
         }
-        board({ state: x.part === 2 ? "Con chuẩn bị ý, sẵn sàng thì bấm nói." : "Đến lượt con trả lời.", text: q, cue });
-        buttons([["rec", '<svg width="20" height="20"><use href="#mic"/></svg>Bắt đầu nói', "go"], ["again", "Nghe lại câu hỏi"], ...(seen ? [] : [["show", "Hiện chữ câu hỏi"]]),
+        if (talk && x.part === 2 && !run.clips.has(x.n)) { // luyện lớp 8 cũng có đồng hồ nháp, nhưng hết giờ thì chờ con bấm nói
+          renderSteps(1);
+          const tools = [["rec", REC_LABEL, "go"], ["hear", "Nghe lại đề"], ...(run.test.sample ? [["sample", "Xem bài mẫu"]] : []), ...(run.i + 1 < run.items.length ? [["next", "Bỏ qua câu này"]] : [])];
+          board({ state: "Con viết nháp. Máy chưa ghi âm.", text: x.q, cue, clock: true, draft: true });
+          buttons(tools); miniClock();
+          return countdown(prep, () => { byId("stState").textContent = 'Hết giờ nháp. Con bấm "Bắt đầu nói" nhé.'; });
+        }
+        board({ state: x.part === 2 ? "Con chuẩn bị ý, sẵn sàng thì bấm nói." : "Đến lượt con trả lời.", text: q, cue, draft: talk && x.part === 2 });
+        buttons([["rec", REC_LABEL, "go"], ["again", "Nghe lại câu hỏi"], ...(seen ? [] : [["show", "Hiện chữ câu hỏi"]]),
           ...(x.part === 2 && run.test.sample ? [["sample", "Xem bài mẫu"]] : []), ...(run.i + 1 < run.items.length ? [["next", "Bỏ qua câu này"]] : run.clips.size ? [["review", "Xem cả bài"]] : [])]);
       }
 
+      // Hết giờ chuẩn bị khi thi: giáo viên mời nói, đọc xong hẳn máy mới ghi âm
+      async function inviteToSpeak() {
+        endTurn();
+        const my = turn, x = item();
+        board({ state: "Hết giờ chuẩn bị. Con sẵn sàng nói nhé.", text: x.q, cue: x.cue, draft: run.times.talk });
+        buttons([]);
+        await speak("Your preparation time is over. Please start speaking now.", face);
+        if (my !== turn) return;
+        await sleep(300);
+        if (my === turn) record();
+      }
+
       function record() {
+        const talking = synth && synth.speaking;
         endTurn(); stopPlaying();
-        const x = item(), seconds = ANSWER_SECONDS[x.part], cue = x.part === 2 ? x.cue : null;
+        if (talking) { // vừa cắt ngang giọng đọc: đợi loa tắt hẳn rồi mới ghi
+          const my = turn;
+          byId("controls").innerHTML = "";
+          return void setTimeout(() => { if (my === turn) record(); }, 300);
+        }
+        const x = item(), seconds = run.times.answer[x.part], cue = x.part === 2 ? x.cue : null, draft = !!cue && run.times.talk;
         byId("feedback").innerHTML = "";
         try { rec = recordClip(); } catch (e) {
           console.log("Ghi âm:", e);
@@ -760,8 +823,10 @@
           return buttons([["mic", "Bật lại micro", "go"]]);
         }
         face.classList.add("hearing");
-        board({ state: "Đang ghi âm. Con nói đi nào.", text: !run.exam && x.shown || cue || voiceDead ? x.q : "", cue, clock: true, wave: true });
+        board({ state: "Đang ghi âm. Con nói đi nào.", text: !run.exam && x.shown || cue || voiceDead ? x.q : "", cue, clock: true, wave: true, draft });
+        renderSteps(2);
         buttons([["stop", "Hoàn thành", "go"], ...(run.exam && (x.replays || 0) < REPLAYS && x.part !== 2 ? [["again", "Nghe lại câu hỏi"]] : [])]);
+        if (seconds > 90) miniClock();
         countdown(seconds, finish);
       }
 
@@ -779,7 +844,7 @@
           if (run.exam) gradeAhead(run, run.clips.get(x.n)); else prepareAudio(run.clips.get(x.n));
         }
         if (my !== turn) return;
-        renderSteps();
+        renderSteps(3);
         if (run.exam) return run.i + 1 < run.items.length ? ask(run.i + 1) : openReview();
         afterAnswer(x);
       }
@@ -814,6 +879,7 @@
         switch (b.dataset.do) {
           case "skip": if (synth) synth.cancel(); break;
           case "rec": record(); break;
+          case "hear": speak(x.q, face); break; // đồng hồ nháp vẫn chạy tiếp
           case "stop": finish(); break;
           case "again": { const n = (x.replays || 0) + 1; ask(run.i, true); x.replays = n; break; }
           case "show": x.shown = true; waitToSpeak(x, x.part === 2 ? x.cue : null, true); break;
@@ -832,7 +898,7 @@
         const list = clipsOf(run), miss = run.items.length - list.length;
         byId("v-review").innerHTML = `
           <div><h1>${run.exam ? "Con nghe lại rồi nộp bài" : "Bài luyện của con"}</h1>
-          <p class="soft">${esc(run.test.name)}. Đã nói ${list.length}/${run.items.length} câu${miss ? `, còn ${miss} câu chưa có tiếng` : ""}.</p></div>
+          <p class="soft">${esc(run.test.name)}. ${run.single ? (list.length ? "Bài nói theo chủ đề." : "Chưa có bài nói.") : `Đã nói ${list.length}/${run.items.length} câu${miss ? `, còn ${miss} câu chưa có tiếng` : ""}.`}</p></div>
           <div class="sheet"><div class="row">
             ${run.exam ? `<button class="btn go" type="button" data-act="submit" ${list.length ? "" : "disabled"}>Nộp bài làm</button>` : `<button class="btn go" type="button" data-act="gradeAll" ${list.length ? "" : "disabled"}>Chấm điểm cả bài</button>`}
             <button class="btn" type="button" data-act="interview" ${list.length ? "" : "disabled"}>Nghe cả buổi phỏng vấn</button>
@@ -841,7 +907,7 @@
           <p id="gradeSay" role="status" class="alert" hidden></p></div>
           <div class="sheet">${run.items.map((x, i) => {
             const c = run.clips.get(x.n);
-            return `<div class="answer"><h3 lang="en">Câu ${x.n}. ${esc(x.q)}</h3>${c ? `<audio controls preload="metadata" src="${c.url}"></audio>${c.note && !run.exam ? answerHtml(c) : ""}` : '<p class="soft">Chưa có câu trả lời.</p>'}
+            return `<div class="answer"><h3 lang="en">${run.single ? "" : `Câu ${x.n}. `}${esc(x.q)}</h3>${c ? `<audio controls preload="metadata" src="${c.url}"></audio>${c.note && !run.exam ? answerHtml(c) : ""}` : '<p class="soft">Chưa có câu trả lời.</p>'}
               ${run.exam ? "" : `<button class="btn slim" type="button" data-act="back" data-i="${i}">${c ? "Nói lại câu này" : "Trả lời câu này"}</button>`}</div>`;
           }).join("")}</div>`;
       }
@@ -1123,7 +1189,8 @@
           if (clip.audio.silent || clip.heard) return;
           const body = uint8ToBase64(clip.audio.bytes);
           clip.heard = await post("/nghe?type=" + clip.audio.type + "&khoi=" + r.test.grade, body, 45 + body.length / 20000);
-          if (!r.exam) store.set("quota", { day: today(), used: PRACTICE_PER_DAY - practiceLeft() + 1 });
+          // Máy nghe tốn lượt theo số phút: nói tới 1 phút tính 1 câu, 2 phút 2 câu, 3 phút 4 câu
+          if (!r.exam) store.set("quota", { day: today(), used: PRACTICE_PER_DAY - practiceLeft() + Math.max(1, Math.floor(clip.audio.seconds / 45)) });
         })().finally(() => { clip.hearing = null; });
       }
       // Khi thi: nói xong câu nào thì máy nghe và nhận xét luôn câu đó trong lúc con trả lời câu sau
@@ -1318,7 +1385,7 @@
           <p class="soft">${esc(name)}${h ? ", " + new Date(h.when).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" }) : ""}</p></div>
           ${r.sentNote ? `<p class="alert" role="status">${r.sentNote}</p>` : ""}
           <div class="sheet"><div class="score">
-            <div><div class="total">${show(k.total)}<small>/10</small></div><p class="soft small">Chấm trên ${said} câu</p></div>
+            <div><div class="total">${show(k.total)}<small>/10</small></div><p class="soft small">${k.answers.length > 1 ? `Chấm trên ${said} câu` : "Chấm trên 1 bài nói"}</p></div>
             <div class="bars">${CRITERIA.filter(([c]) => c in k.scores).map(([c, label]) => `<span>${label}</span><span class="bar"><i style="width:${k.scores[c] * 10}%"></i></span><b>${show(k.scores[c])}</b>`).join("")}</div>
           </div>
           <div><p>${vn(k.summary)}</p>${k.tips && k.tips.length ? `<ul class="fix">${k.tips.map((t) => `<li>${vn(t)}</li>`).join("")}</ul>` : ""}</div>
@@ -1326,7 +1393,7 @@
             ${practiceAgain ? '<button class="btn" type="button" id="again">Luyện lại chủ đề này</button>' : ""}
             <button class="btn" type="button" data-act="home">Về giáo trình</button></div>
           <p class="soft small">Điểm do máy chấm, để con tham khảo và luyện tập.</p></div>
-          <div class="sheet"><h2>Sửa từng câu</h2>${k.answers.map((a) => `<div class="answer"><h3 lang="en">Câu ${Number(a.n)}. ${esc(a.question)}</h3>
+          <div class="sheet"><h2>${k.answers.length > 1 ? "Sửa từng câu" : "Sửa bài nói"}</h2>${k.answers.map((a) => `<div class="answer"><h3 lang="en">${k.answers.length > 1 ? `Câu ${Number(a.n)}. ` : ""}${esc(a.question)}</h3>
             ${clips && clips.has(a.n) ? `<audio controls preload="metadata" src="${clips.get(a.n).url}"></audio>` : ""}${noteHtml(a)}</div>`).join("")}</div>
           ${k.practice && k.practice.length ? `<div class="sheet"><h2>Từ và cụm từ nên luyện thêm</h2><div class="row" lang="en">${k.practice.map((w) => `<button class="btn slim" type="button" data-say="${esc(w)}"><svg width="20" height="20"><use href="#ear"/></svg>${esc(w)}</button>`).join("")}</div></div>` : ""}`;
       }

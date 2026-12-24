@@ -13,7 +13,7 @@ const GIAM_KHAO_CHU = "@cf/google/gemma-4-26b-a4b-it";
 const GIAM_KHAO_DU_PHONG = "@cf/mistralai/mistral-small-3.1-24b-instruct";
 const CLAUDE_MAC_DINH = "claude-opus-5-6"; // đổi bằng biến CLAUDE_MODEL, ví dụ claude-haiku-5-5
 
-const MAX_AUDIO_B64 = 6_000_000; // ~4,5MB audio cho 1 câu
+const MAX_AUDIO_B64 = 8_000_000; // ~6MB audio cho 1 câu, đủ cho 3 phút WAV của lớp 8
 const MAX_CHU = 3000;            // ký tự tối đa của 1 câu trả lời
 
 export default {
@@ -108,11 +108,17 @@ function diemDoRo(doan) {
 }
 
 // Lời dặn AI viết sẵn cho lớp 7. Khối khác thì đổi tuổi, trình độ, sách; app không gửi khối thì coi là lớp 7
-const KHOI = { 6: { tuoi: "11-12", muc: "A1-A2" } };
+const KHOI = {
+  6: { tuoi: "11-12", muc: "A1-A2" },
+  // Lớp 8: câu 6 là bài trình bày 3 phút (sau 5 phút viết nháp) nên chờ bài dài hơn và chỉ ra nhiều lỗi hơn
+  8: { tuoi: "13-14", muc: "A2", cau6: "a talk of 2-3 minutes (about 12-20 sentences) with an opening, main ideas with reasons or examples, and a closing", loiCau6: 6 }
+};
 function theoKhoi(loi, khoi) {
   const k = KHOI[Number(khoi)];
   return !k ? loi : loi.replaceAll("grade 7", "grade " + khoi).replaceAll("Global Success 7", "Global Success " + khoi)
-    .replaceAll("12-13 years", k.tuoi + " years").replace(/\bA2\b/g, k.muc);
+    .replaceAll("12-13 years", k.tuoi + " years").replace(/\bA2\b/g, k.muc)
+    .replace("a short talk of 5-8 sentences", (cu) => k.cau6 || cu)
+    .replace("at most 3 real mistakes", (cu) => k.loiCau6 ? `${cu} (at most ${k.loiCau6} for question 6)` : cu);
 }
 
 // ===================== CHẤM CẢ BÀI =====================
@@ -133,14 +139,14 @@ async function cham(env, bai) {
   const luat = theoKhoi(LUAT_CHAM, bai.khoi), luatCau = theoKhoi(LUAT_TUNG_CAU, bai.khoi);
   if (bai.only === "answers") { // chấm song song lúc học sinh đang nói câu khác: chỉ nhận xét từng câu, chưa cho điểm
     if (env.ANTHROPIC_API_KEY) {
-      try { return { ok: true, answers: locCau(await chamBangClaude(env, deBai, KHUON_TUNG_CAU, luatCau), cau) }; }
+      try { return { ok: true, answers: locCau(await chamBangClaude(env, deBai, KHUON_TUNG_CAU, luatCau), cau, bai.khoi) }; }
       catch (e) { console.warn("claude:", String(e && e.message || e)); }
     }
-    return { ok: true, answers: locCau(await chamMienPhi(env, deBai, KHUON_TUNG_CAU, luatCau), cau) };
+    return { ok: true, answers: locCau(await chamMienPhi(env, deBai, KHUON_TUNG_CAU, luatCau), cau, bai.khoi) };
   }
   if (env.ANTHROPIC_API_KEY) {
     try {
-      return { ok: true, ...locKetQua(await chamBangClaude(env, deBai, KHUON, luat), cau) };
+      return { ok: true, ...locKetQua(await chamBangClaude(env, deBai, KHUON, luat), cau, bai.khoi) };
     } catch (e) {
       // Claude hết tiền, quá tải hay lỗi thì bản miễn phí chấm thay, học sinh không bị gián đoạn
       console.warn("claude:", String(e && e.message || e));
@@ -148,7 +154,7 @@ async function cham(env, bai) {
   }
   // Bài dài: chia đôi phần nhận xét từng câu, chạy song song cho học sinh đỡ chờ
   const canViet = cau.filter((c) => c.need_details).map((c) => c.n);
-  if (canViet.length <= 5) return { ok: true, ...locKetQua(await chamMienPhi(env, deBai, KHUON, luat), cau) };
+  if (canViet.length <= 5) return { ok: true, ...locKetQua(await chamMienPhi(env, deBai, KHUON, luat), cau, bai.khoi) };
   const nuaDau = new Set(canViet.slice(0, Math.ceil(canViet.length / 2)));
   const phan = (chon) => soanDe(cau.map((c) => ({ ...c, need_details: c.need_details && chon(c.n) })));
   const [a, b] = await Promise.all([
@@ -156,7 +162,7 @@ async function cham(env, bai) {
     chamMienPhi(env, phan((n) => !nuaDau.has(n)), KHUON_TUNG_CAU, luat)
   ]);
   const cuaPhan = (kq, chon) => (Array.isArray(kq.answers) ? kq.answers : []).filter((x) => chon(Number(x.n)));
-  return { ok: true, ...locKetQua({ ...a, answers: [...cuaPhan(a, (n) => nuaDau.has(n)), ...cuaPhan(b, (n) => !nuaDau.has(n))] }, cau) };
+  return { ok: true, ...locKetQua({ ...a, answers: [...cuaPhan(a, (n) => nuaDau.has(n)), ...cuaPhan(b, (n) => !nuaDau.has(n))] }, cau, bai.khoi) };
 }
 
 // Gọi thẳng bằng fetch (không dùng SDK) để file này dán được vào trình sửa mã của Cloudflare
@@ -264,7 +270,7 @@ const KHUON = doiTuong({
 });
 const KHUON_TUNG_CAU = doiTuong({ answers: KHUON.properties.answers });
 
-function locKetQua(kq, cau) {
+function locKetQua(kq, cau, khoi) {
   const diem = kq.scores || {};
   for (const k of ["grammar", "vocabulary", "relevance", "fluency"]) {
     if (diem[k] === null || diem[k] === "" || !Number.isFinite(Number(diem[k]))) throw new Error("AI trả về thiếu điểm " + k);
@@ -275,12 +281,12 @@ function locKetQua(kq, cau) {
     overview: Object.fromEntries(["content", "vocabulary", "grammar", "pronunciation"].map((k) => [k, String(kq.overview?.[k] || "")])),
     practice: (Array.isArray(kq.practice) ? kq.practice : []).map(String).slice(0, 12),
     tips: (Array.isArray(kq.tips) ? kq.tips : []).map(String).slice(0, 3),
-    answers: locCau(kq, cau)
+    answers: locCau(kq, cau, khoi)
   };
 }
 
 // AI đôi khi bịa lỗi: chỉ giữ lỗi có thật trong lời học sinh và có sửa khác đi
-function locCau(kq, cau) {
+function locCau(kq, cau, khoi) {
   const theoSo = new Map((Array.isArray(kq.answers) ? kq.answers : []).map((a) => [Number(a.n), a]));
   return cau.filter((c) => c.need_details).map((c) => {
     const a = theoSo.get(c.n) || {};
@@ -290,7 +296,7 @@ function locCau(kq, cau) {
       errors: (Array.isArray(a.errors) ? a.errors : [])
         .map((e) => ({ wrong: String(e.wrong || "").trim(), right: String(e.right || "").trim(), why: String(e.why || "").trim() }))
         .filter((e) => gon(e.wrong) && gon(e.right) && gon(e.wrong) !== gon(e.right) && loi.includes(` ${gon(e.wrong)} `))
-        .slice(0, 3),
+        .slice(0, c.n === 6 && KHOI[Number(khoi)]?.loiCau6 || 3),
       comment: String(a.comment || ""),
       better: String(a.better || ""),
       better_vi: String(a.better_vi || "")

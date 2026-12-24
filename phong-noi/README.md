@@ -15,15 +15,19 @@ Trang luyện nói và thi thử với giáo viên ảo, làm theo cách hoạt 
 
 ## Các con số chỉnh được
 
-Ở đầu phần `<script>` của `index.html`: `ANSWER_SECONDS` (30 giây, 2 phút, 1 phút), `PREP_SECONDS`, `REPLAYS`, `PRACTICE_PER_DAY`. Các mức này do app tự đặt, chưa đối chiếu được với ICorrect.
+Ở đầu phần `<script>` của `index.html`: `TIMES` cho lớp 6, 7 (trả lời 30 giây, 2 phút, 1 phút, chuẩn bị 1 phút), `TIMES_8` cho lớp 8 (nháp 5 phút, nói 3 phút), `REPLAYS`, `PRACTICE_PER_DAY`. Các mức của lớp 6, 7 do app tự đặt, chưa đối chiếu được với ICorrect.
 
-## Mức chấm lớp 8
+## Dạng thi lớp 8
 
-Máy chấm đang chạy chưa có khối 8 trong bảng `KHOI` nên bài lớp 8 được chấm theo mức lớp 7 (12-13 tuổi, A2). Muốn đúng mức thì thêm một dòng cho khối 8.
+Chọn Thi thử ở lớp 8 thì mặc định chỉ làm Phần 2, theo dạng trình bày: nghe đề, 5 phút viết nháp (chưa ghi âm), rồi nói tối đa 3 phút (có ghi âm). Bấm "Bắt đầu nói" sớm cũng được. Hết 5 phút thì giáo viên mời nói, đọc xong máy mới ghi. Vẫn chọn được "Cả bài" 10 câu. Nháp chỉ nằm trên màn hình, không gửi đi đâu.
+
+Khi luyện tập, đồng hồ nháp hết giờ thì chờ học sinh bấm, không tự ghi.
+
+Máy chấm có mức riêng cho lớp 8 (13-14 tuổi, A2, bài nói 2-3 phút, sửa tối đa 6 lỗi). Phiếu trong Drive hiện vẫn chỉ in 3 lỗi đầu mỗi câu.
 
 ## Lượt chấm
 
-Chung 10.000 lượt miễn phí mỗi ngày với mọi app. Bài thi tính vào giới hạn 2 lần nộp mỗi học sinh mỗi ngày của hộp nhận bài. Phần luyện tập giới hạn 20 câu mỗi máy mỗi ngày.
+Chung 10.000 lượt miễn phí mỗi ngày với mọi app. Bài thi tính vào giới hạn 2 lần nộp mỗi học sinh mỗi ngày của hộp nhận bài. Phần luyện tập giới hạn 20 câu mỗi máy mỗi ngày, bài nói 3 phút tính là 4 câu.
 
 ## Nguồn tham khảo về ICorrect
 
