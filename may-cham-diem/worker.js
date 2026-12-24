@@ -22,7 +22,7 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     try {
       if (request.method === "POST" && url.pathname === "/nghe") {
-        return json(await nghe(env, await request.text(), url.searchParams.get("type")));
+        return json(await nghe(env, await request.text(), url.searchParams.get("type"), url.searchParams.get("khoi")));
       }
       if (request.method === "POST" && url.pathname === "/cham") {
         return json(await cham(env, JSON.parse(await request.text())));
@@ -38,7 +38,7 @@ export default {
 };
 
 // ===================== NGHE 1 CÂU =====================
-async function nghe(env, audio, type) {
+async function nghe(env, audio, type, khoi) {
   if (!audio || audio.length > MAX_AUDIO_B64) throw new DuLieuSai("audio trống hoặc quá dài");
   const mime = type === "wav" ? "audio/wav" : "audio/mpeg";
 
@@ -49,7 +49,7 @@ async function nghe(env, audio, type) {
     // Giám khảo âm lỗi thì vẫn chấm được bằng độ rõ của tai nghe
     chay(env, GIAM_KHAO_AM, {
       model: "clef-omni",
-      state: "A Vietnamese grade 7 student (12-13 years old, CEFR A2) is answering an English speaking question. Judge only how the voice sounds, not the ideas or the grammar.",
+      state: theoKhoi("A Vietnamese grade 7 student (12-13 years old, CEFR A2) is answering an English speaking question. Judge only how the voice sounds, not the ideas or the grammar.", khoi),
       audio: [`data:${mime};base64,${audio}`],
       questions: CAU_HOI_AM
     }).catch((e) => { console.warn("clef-omni:", String(e && e.message || e)); return null; })
@@ -107,6 +107,14 @@ function diemDoRo(doan) {
   return giay ? gioiHan(2 + 8 * (tong / giay - 0.3) / 0.6, 2, 10) : null;
 }
 
+// Lời dặn AI viết sẵn cho lớp 7. Khối khác thì đổi tuổi, trình độ, sách; app không gửi khối thì coi là lớp 7
+const KHOI = { 6: { tuoi: "11-12", muc: "A1-A2" } };
+function theoKhoi(loi, khoi) {
+  const k = KHOI[Number(khoi)];
+  return !k ? loi : loi.replaceAll("grade 7", "grade " + khoi).replaceAll("Global Success 7", "Global Success " + khoi)
+    .replaceAll("12-13 years", k.tuoi + " years").replace(/\bA2\b/g, k.muc);
+}
+
 // ===================== CHẤM CẢ BÀI =====================
 async function cham(env, bai) {
   const cau = (Array.isArray(bai?.items) ? bai.items : []).slice(0, 10).map((c) => ({
@@ -122,16 +130,17 @@ async function cham(env, bai) {
 
   const soanDe = (ds) => `Topic: ${String(bai.topic || "").slice(0, 120)}\nAnswers (JSON):\n${JSON.stringify(ds)}`;
   const deBai = soanDe(cau);
+  const luat = theoKhoi(LUAT_CHAM, bai.khoi), luatCau = theoKhoi(LUAT_TUNG_CAU, bai.khoi);
   if (bai.only === "answers") { // chấm song song lúc học sinh đang nói câu khác: chỉ nhận xét từng câu, chưa cho điểm
     if (env.ANTHROPIC_API_KEY) {
-      try { return { ok: true, answers: locCau(await chamBangClaude(env, deBai, KHUON_TUNG_CAU, LUAT_TUNG_CAU), cau) }; }
+      try { return { ok: true, answers: locCau(await chamBangClaude(env, deBai, KHUON_TUNG_CAU, luatCau), cau) }; }
       catch (e) { console.warn("claude:", String(e && e.message || e)); }
     }
-    return { ok: true, answers: locCau(await chamMienPhi(env, deBai, KHUON_TUNG_CAU, LUAT_TUNG_CAU), cau) };
+    return { ok: true, answers: locCau(await chamMienPhi(env, deBai, KHUON_TUNG_CAU, luatCau), cau) };
   }
   if (env.ANTHROPIC_API_KEY) {
     try {
-      return { ok: true, ...locKetQua(await chamBangClaude(env, deBai), cau) };
+      return { ok: true, ...locKetQua(await chamBangClaude(env, deBai, KHUON, luat), cau) };
     } catch (e) {
       // Claude hết tiền, quá tải hay lỗi thì bản miễn phí chấm thay, học sinh không bị gián đoạn
       console.warn("claude:", String(e && e.message || e));
@@ -139,12 +148,12 @@ async function cham(env, bai) {
   }
   // Bài dài: chia đôi phần nhận xét từng câu, chạy song song cho học sinh đỡ chờ
   const canViet = cau.filter((c) => c.need_details).map((c) => c.n);
-  if (canViet.length <= 5) return { ok: true, ...locKetQua(await chamMienPhi(env, deBai), cau) };
+  if (canViet.length <= 5) return { ok: true, ...locKetQua(await chamMienPhi(env, deBai, KHUON, luat), cau) };
   const nuaDau = new Set(canViet.slice(0, Math.ceil(canViet.length / 2)));
   const phan = (chon) => soanDe(cau.map((c) => ({ ...c, need_details: c.need_details && chon(c.n) })));
   const [a, b] = await Promise.all([
-    chamMienPhi(env, phan((n) => nuaDau.has(n))),
-    chamMienPhi(env, phan((n) => !nuaDau.has(n)), KHUON_TUNG_CAU)
+    chamMienPhi(env, phan((n) => nuaDau.has(n)), KHUON, luat),
+    chamMienPhi(env, phan((n) => !nuaDau.has(n)), KHUON_TUNG_CAU, luat)
   ]);
   const cuaPhan = (kq, chon) => (Array.isArray(kq.answers) ? kq.answers : []).filter((x) => chon(Number(x.n)));
   return { ok: true, ...locKetQua({ ...a, answers: [...cuaPhan(a, (n) => nuaDau.has(n)), ...cuaPhan(b, (n) => !nuaDau.has(n))] }, cau) };

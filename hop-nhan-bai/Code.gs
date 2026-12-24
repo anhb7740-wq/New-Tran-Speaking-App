@@ -40,6 +40,7 @@ function doPost(e) {
     bai.lop = sach_(bai.lop, 20);
     bai.chuDe = sach_(bai.chuDe, 80) || 'Speaking';
     if (!bai.ten || !bai.lop) throw new Error('Thiếu tên hoặc lớp');
+    bai.khoi = /^[6-9]$/.test(bai.khoi) ? Number(bai.khoi) : 7; // khối lớp, để chấm bù đúng mức
     bai.soCau = Math.min(10, Math.max(1, Math.round(Number(bai.soCau)) || 10));
 
     if (bai.viec === 'ghi_am') return traLoi_(luuGhiAm_(bai));
@@ -205,13 +206,14 @@ function chamFile_(bai, bytes) {
     goiMay_(nhom.map(function (c) {
       let doan = bytes.slice(c.tu, c.den);
       if (bai.loai === 'wav') doan = dauWav_(bytes, doan.length).concat(doan);
-      return { url: '/nghe?type=' + bai.loai, noiDung: Utilities.base64Encode(doan) };
+      return { url: '/nghe?type=' + bai.loai + '&khoi=' + (bai.khoi || 7), noiDung: Utilities.base64Encode(doan) };
     })).forEach(function (kq, j) { nhom[j].nghe = gonNghe_(kq); });
   }
   const daNoi = cau.filter(function (c) { return c.nghe.text; });
   if (!daNoi.length) return null;
 
   const kq = goiMay_([{ url: '/cham', noiDung: JSON.stringify({
+    khoi: bai.khoi || 7,
     topic: bai.chuDe,
     items: daNoi.map(function (c) {
       return { n: c.n, question: c.question, text: c.nghe.text, seconds: c.seconds, pauses: c.pauses, clarity: c.nghe.pronunciation };
@@ -287,7 +289,7 @@ function xepHang_(bai, file) {
     }).filter(function (c) { return c.n >= 1 && c.n <= 10 && c.tu >= 0 && c.den > c.tu; });
     if (!cau.length) return;
     ghiCho_({
-      ma: bai.ma, ten: bai.ten, lop: bai.lop, chuDe: bai.chuDe, soCau: bai.soCau, loai: bai.loai === 'wav' ? 'wav' : 'mp3',
+      ma: bai.ma, ten: bai.ten, lop: bai.lop, khoi: bai.khoi, chuDe: bai.chuDe, soCau: bai.soCau, loai: bai.loai === 'wav' ? 'wav' : 'mp3',
       file: file.getId(), link: file.getUrl(), luc: Date.now(), cau: cau
     });
   } catch (loi) { console.error(loi); } // không xếp hàng được thì bản ghi âm vẫn đã lưu
