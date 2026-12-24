@@ -113,7 +113,8 @@ async function cham(env, bai) {
     question: String(c.question || "").slice(0, 300),
     answer: String(c.text || "").slice(0, MAX_CHU),
     seconds: Math.round(Number(c.seconds) || 0),
-    long_pauses: Number(c.pauses) || 0
+    long_pauses: Number(c.pauses) || 0,
+    clarity: Number(c.clarity) ? Math.round(Number(c.clarity) * 2) / 2 : null
   })).filter((c) => c.n >= 1 && c.n <= 10 && c.answer);
   if (!cau.length) throw new DuLieuSai("chưa có câu trả lời nào");
 
@@ -159,7 +160,7 @@ async function chamMienPhi(env, deBai) {
     return docJson(await chay(env, GIAM_KHAO_CHU, {
       messages,
       temperature: 0.2,
-      max_completion_tokens: 6000,
+      max_completion_tokens: 8000,
       chat_template_kwargs: { enable_thinking: false },
       response_format: { type: "json_schema", json_schema: { name: "cham_diem", strict: true, schema: KHUON } }
     }));
@@ -167,7 +168,7 @@ async function chamMienPhi(env, deBai) {
     if (maLoi(e) === "het_luot") throw e;
     console.warn("gemma:", String(e && e.message || e));
     return docJson(await chay(env, GIAM_KHAO_DU_PHONG, {
-      messages, temperature: 0.2, max_tokens: 6000, guided_json: KHUON
+      messages, temperature: 0.2, max_tokens: 8000, guided_json: KHUON
     }));
   }
 }
@@ -184,13 +185,20 @@ Give four overall scores from 0 to 10 (steps of 0.5), fair and encouraging but n
 - fluency: length and flow, using seconds, long_pauses and linking words.
 Guide: 9-10 excellent for grade 7, 7-8 good with small mistakes, 5-6 understandable but short or with several mistakes, 3-4 weak, 0-2 almost nothing, off-topic or not English.
 
-Write all comments in simple, warm Vietnamese for a child: call the student "em", never "bạn" or "con". Keep English examples in English.
+Write all comments in simple, warm Vietnamese for a child: call the student "con" and the teacher "thầy cô", never "bạn" or "em". Keep English examples in English.
 - summary: 2-3 sentences, praise one specific good point first, then the most important thing to improve.
+- overview: 1-3 sentences each, with short examples quoted from the answers.
+  - content: ideas, how well the questions were answered, and any factual mistake worth correcting.
+  - vocabulary: good words used, and words translated word by word from Vietnamese.
+  - grammar: the mistakes that repeat most.
+  - pronunciation: clarity and flow. You have not heard the audio: rely only on clarity (2-10, judged from the audio), seconds and long_pauses, and never claim that a specific word was mispronounced.
 - tips: 2-3 concrete things to practise next time.
+- practice: 6-10 useful English words or phrases from this topic to practise saying aloud.
 - answers: exactly one entry for every answer given, with the same n.
   - errors: at most 3 real mistakes. "wrong" is copied word for word from the transcript, "right" is the corrected English, "why" is a short Vietnamese explanation. If an odd word sounds like the right word, it is probably pronunciation: say so in "why". Use an empty list if there is no real mistake. Never invent mistakes.
   - comment: one short Vietnamese sentence about this answer.
-  - better: a better English answer to the same question that keeps the student's own ideas, A2 level, at the expected length, natural to say aloud.`;
+  - better: a better English answer to the same question that keeps the student's own ideas, A2 level, at the expected length, natural to say aloud.
+  - better_vi: a natural Vietnamese translation of "better", in which the speaker says "em".`;
 
 const chuoi = { type: "string" }, so = { type: "number" };
 const doiTuong = (properties) => ({
@@ -199,6 +207,8 @@ const doiTuong = (properties) => ({
 const KHUON = doiTuong({
   scores: doiTuong({ grammar: so, vocabulary: so, relevance: so, fluency: so }),
   summary: chuoi,
+  overview: doiTuong({ content: chuoi, vocabulary: chuoi, grammar: chuoi, pronunciation: chuoi }),
+  practice: { type: "array", items: chuoi },
   tips: { type: "array", items: chuoi },
   answers: {
     type: "array",
@@ -206,7 +216,8 @@ const KHUON = doiTuong({
       n: { type: "integer" },
       errors: { type: "array", items: doiTuong({ wrong: chuoi, right: chuoi, why: chuoi }) },
       comment: chuoi,
-      better: chuoi
+      better: chuoi,
+      better_vi: chuoi
     })
   }
 });
@@ -221,6 +232,8 @@ function locKetQua(kq, cau) {
   return {
     scores: Object.fromEntries(["grammar", "vocabulary", "relevance", "fluency"].map((k) => [k, gioiHan(Number(diem[k]), 0, 10)])),
     summary: String(kq.summary || ""),
+    overview: Object.fromEntries(["content", "vocabulary", "grammar", "pronunciation"].map((k) => [k, String(kq.overview?.[k] || "")])),
+    practice: (Array.isArray(kq.practice) ? kq.practice : []).map(String).slice(0, 12),
     tips: (Array.isArray(kq.tips) ? kq.tips : []).map(String).slice(0, 3),
     answers: cau.map((c) => {
       const a = theoSo.get(c.n) || {};
@@ -232,7 +245,8 @@ function locKetQua(kq, cau) {
           .filter((e) => gon(e.wrong) && gon(e.right) && gon(e.wrong) !== gon(e.right) && loi.includes(` ${gon(e.wrong)} `))
           .slice(0, 3),
         comment: String(a.comment || ""),
-        better: String(a.better || "")
+        better: String(a.better || ""),
+        better_vi: String(a.better_vi || "")
       };
     })
   };

@@ -32,7 +32,7 @@ const AI_GRADER_URL = "https://newtran-cham-diem.xxxx.workers.dev";
 ## Lượt miễn phí
 
 - Cloudflare tặng 10.000 đơn vị AI (neuron) mỗi ngày cho cả tài khoản, tính lại lúc 7 giờ sáng giờ Việt Nam.
-- Một bài đủ 10 câu (khoảng 3 phút nói) ước tính tốn 300–400 đơn vị, tức khoảng 25–30 bài mỗi ngày cho tất cả học sinh cộng lại.
+- Một bài đủ 10 câu (khoảng 3 phút nói) ước tính tốn 350–450 đơn vị, tức khoảng 22–28 bài mỗi ngày cho tất cả học sinh cộng lại.
 - Hết lượt thì app báo học sinh quay lại hôm sau. Ở gói Workers Free, Cloudflare không tự trừ tiền.
 - Xem đã dùng bao nhiêu: trang Cloudflare, mục **Workers AI**.
 
@@ -51,9 +51,9 @@ Chi phí ước tính cho một bài 10 câu (chưa đo thực tế):
 
 | `CLAUDE_MODEL` | Một bài | 20 bài mỗi ngày, 30 ngày |
 | --- | --- | --- |
-| `claude-opus-5-6` | khoảng 0,09 USD | khoảng 54 USD |
-| `claude-sonnet-5-6` | khoảng 0,045 USD | khoảng 27 USD |
-| `claude-haiku-5-5` | khoảng 0,002 USD | khoảng 1,5 USD |
+| `claude-opus-5-6` | khoảng 0,11 USD | khoảng 66 USD |
+| `claude-sonnet-5-6` | khoảng 0,055 USD | khoảng 33 USD |
+| `claude-haiku-5-5` | khoảng 0,003 USD | khoảng 2 USD |
 
 - Claude API không có gói miễn phí, mua ít nhất 5 USD. Gói Claude Max, Ultra và Team được tặng tiền API mỗi tháng, [cách nhận](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers).
 - Địa chỉ máy chấm là công khai, nên hãy đặt mức chi tối đa trong Claude Console và để tắt chế độ tự nạp tiền.
