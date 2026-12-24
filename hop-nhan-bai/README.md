@@ -12,6 +12,8 @@ Phiếu chấm cần có [máy chấm điểm](../may-cham-diem/README.md).
 
 **Chấm bù:** bài nào về Drive mà chưa có phiếu (hết lượt, rớt mạng, học sinh đóng trang sớm) thì được xếp hàng chờ. Google tự kiểm tra mỗi 5 phút: còn lượt thì có phiếu sau khoảng 4–10 phút, hết lượt thì chấm tiếp sau 7 giờ sáng hôm sau. Chấm xong có email "[Đã chấm bù]". Bài chấm bù cũng dùng lượt miễn phí của ngày hôm đó.
 
+**Giới hạn nộp:** mỗi học sinh nộp tối đa 2 lần mỗi ngày, tính theo họ tên + lớp, đếm lại lúc 0 giờ. Gửi lại đúng bài vừa rồi do mạng hỏng thì không tính thêm. Đổi số lần ở `TOI_DA_MOI_HS` trong `Code.gs`, và sửa lời báo `het_lan` trong `index.html`.
+
 ## Cài đặt (làm một lần, nên dùng máy tính)
 
 1. Đăng nhập đúng tài khoản Google muốn nhận bài, vào https://script.google.com và bấm **Dự án mới**.

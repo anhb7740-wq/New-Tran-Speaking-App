@@ -10,6 +10,7 @@ const TEN_THU_MUC = 'New Tran - Bài nói học sinh';
 const MAY_CHAM = 'https://newtran-cham-diem.anhb7740.workers.dev';
 const GUI_EMAIL = true;          // đổi thành false nếu không muốn nhận email
 const TOI_DA_MOI_NGAY = 200;     // chặn người lạ gửi rác làm đầy Drive
+const TOI_DA_MOI_HS = 2; // mỗi học sinh (họ tên + lớp) nộp tối đa mấy lần một ngày. Đổi số thì sửa cả lời báo het_lan trong index.html
 const TOI_DA_BYTE = 20 * 1024 * 1024;
 
 // Chạy hàm này MỘT LẦN trong trình soạn mã để cấp quyền và bật chấm bù
@@ -43,27 +44,34 @@ function doPost(e) {
     bai.khoi = /^[6-9]$/.test(bai.khoi) ? Number(bai.khoi) : 7; // khối lớp, để chấm bù đúng mức
     bai.soCau = Math.min(10, Math.max(1, Math.round(Number(bai.soCau)) || 10));
 
+    if (bai.viec === 'con_lan') return traLoi_({ ok: true, con: Math.max(0, TOI_DA_MOI_HS - (soLanNop_().hs[khoaHs_(bai)] || 0)) });
     if (bai.viec === 'ghi_am') return traLoi_(luuGhiAm_(bai));
     if (bai.viec === 'phieu') return traLoi_(luuPhieu_(bai));
     throw new Error('Không rõ yêu cầu');
   } catch (loi) {
     console.error(loi);
-    return traLoi_({ ok: false, loi: String(loi && loi.message || loi) });
+    return traLoi_({ ok: false, code: loi && loi.code, loi: String(loi && loi.message || loi) });
   }
 }
 
 // ===================== 1. GHI ÂM =====================
 function luuGhiAm_(bai) {
   return motLan_('ghiam_' + bai.ma, function () {
-    khoaChung_(demTrongNgay_);
-    const laMp3 = bai.loai !== 'wav';
-    const bytes = Utilities.base64Decode(String(bai.data || ''));
-    if (bytes.length < 1000 || bytes.length > TOI_DA_BYTE) throw new Error('File ghi âm không hợp lệ');
-    const blob = Utilities.newBlob(bytes, laMp3 ? 'audio/mpeg' : 'audio/wav', tenBai_(bai) + (laMp3 ? '.mp3' : '.wav'));
-    const file = thuMucLop_(bai.lop).createFile(blob);
-    file.setDescription('Vị trí từng câu: ' + chu_(bai.moc).slice(0, 400)); // ví dụ: Câu 1 0:00, Câu 2 0:08
-    xepHang_(bai, file);
-    return { ok: true, link: file.getUrl() };
+    const con = khoaChung_(function () { return demHocSinh_(bai, 1); });
+    try {
+      khoaChung_(demTrongNgay_);
+      const laMp3 = bai.loai !== 'wav';
+      const bytes = Utilities.base64Decode(String(bai.data || ''));
+      if (bytes.length < 1000 || bytes.length > TOI_DA_BYTE) throw new Error('File ghi âm không hợp lệ');
+      const blob = Utilities.newBlob(bytes, laMp3 ? 'audio/mpeg' : 'audio/wav', tenBai_(bai) + (laMp3 ? '.mp3' : '.wav'));
+      const file = thuMucLop_(bai.lop).createFile(blob);
+      file.setDescription('Vị trí từng câu: ' + chu_(bai.moc).slice(0, 400)); // ví dụ: Câu 1 0:00, Câu 2 0:08
+      xepHang_(bai, file);
+      return { ok: true, link: file.getUrl(), con: con };
+    } catch (loi) { // lưu hỏng thì trả lại lần nộp cho học sinh
+      khoaChung_(function () { demHocSinh_(bai, -1); });
+      throw loi;
+    }
   });
 }
 
@@ -342,6 +350,25 @@ function demTrongNgay_() {
   const so = cu[0] === ngay ? Number(cu[1]) : 0;
   if (so >= TOI_DA_MOI_NGAY) throw new Error('Hôm nay đã nhận đủ ' + TOI_DA_MOI_NGAY + ' bài');
   kho.setProperty('dem', ngay + ':' + (so + 1));
+}
+
+// Đếm số lần nộp của từng học sinh trong ngày. Chỉ giữ mã rút gọn, không giữ tên; sang ngày mới tự xóa
+function soLanNop_() {
+  const ngay = Utilities.formatDate(new Date(), 'Asia/Ho_Chi_Minh', 'yyyyMMdd');
+  const so = JSON.parse(PropertiesService.getScriptProperties().getProperty('nop') || '{}');
+  return so.ngay === ngay ? so : { ngay: ngay, hs: {} };
+}
+function khoaHs_(bai) { // "nguyễn văn nam", "Nguyễn  Văn Nam" hay "7a", "Lớp 7 A" đều là một
+  const lop = bai.lop.normalize('NFC').toLowerCase().replace(/^lớp/, '').replace(/\s+/g, '');
+  const chu = bai.khoi + '|' + lop + '|' + bai.ten.normalize('NFC').toLowerCase();
+  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, chu, Utilities.Charset.UTF_8)).slice(0, 10);
+}
+function demHocSinh_(bai, them) {
+  const so = soLanNop_(), khoa = khoaHs_(bai), n = (so.hs[khoa] || 0) + them;
+  if (n > TOI_DA_MOI_HS) throw Object.assign(new Error('Hôm nay học sinh này đã nộp đủ ' + TOI_DA_MOI_HS + ' lần'), { code: 'het_lan' });
+  so.hs[khoa] = Math.max(0, n);
+  PropertiesService.getScriptProperties().setProperty('nop', JSON.stringify(so));
+  return TOI_DA_MOI_HS - n;
 }
 
 function thuMucGoc_() { return timHoacTao_(DriveApp.getRootFolder(), TEN_THU_MUC); }
