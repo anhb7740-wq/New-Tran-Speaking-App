@@ -119,6 +119,34 @@
         transition: width 0.3s ease;
       }
     </style>
+
+    <!-- ===== THÊM MỚI: kiểu dáng cho thẻ "Bước 4 – Chấm điểm AI" ===== -->
+    <style>
+      .ai-count { font-size: 13px; margin: 0 0 10px; }
+      .ai-status { min-height: 1.4em; margin-top: 8px; }
+      .ai-progress { display: none; margin-top: 6px; }
+      .ai-total { display: flex; align-items: center; gap: 14px; margin-top: 14px; }
+      .ai-total-number { font-size: 40px; font-weight: 700; line-height: 1; color: var(--primary-dark); white-space: nowrap; }
+      .ai-total-number small { font-size: 18px; font-weight: 600; color: #666; }
+      .ai-total-label { font-size: 17px; font-weight: 700; }
+      .ai-bars { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 10px; align-items: center; margin: 14px 0; font-size: 14px; }
+      .ai-bar { height: 10px; border-radius: 999px; background: #e9ecef; overflow: hidden; }
+      .ai-bar > span { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+      .ai-bars strong { text-align: right; font-variant-numeric: tabular-nums; }
+      .ai-note { background: #e8f5e8; border-left: 4px solid #4caf50; border-radius: 8px; padding: 10px 12px; font-size: 14px; line-height: 1.55; }
+      .ai-note ul { margin: 6px 0 0; padding-left: 20px; }
+      .ai-q { background: #fff; border: 1px solid #e3e6e8; border-radius: 12px; margin-top: 8px; font-size: 14px; line-height: 1.55; }
+      .ai-q summary { cursor: pointer; padding: 11px 12px; font-weight: 600; }
+      .ai-q summary span { font-weight: 500; }
+      .ai-q-body { padding: 0 12px 12px; overflow-wrap: anywhere; }
+      .ai-q-body p { margin: 0 0 8px; }
+      .ai-wrong { color: #c62828; text-decoration: line-through; }
+      .ai-right { color: #1b8f3b; font-weight: 700; }
+      .ai-errors { margin: 0 0 8px; padding-left: 20px; }
+      .ai-errors li { margin-bottom: 6px; }
+      .ai-better { background: var(--accent-soft); border-radius: 8px; padding: 10px 12px; }
+      .ai-better button { margin-top: 8px; }
+    </style>
   </head>
 
   <body>
@@ -275,6 +303,19 @@
       <div class="card">
         <h2>Gợi ý trả lời / Suggested Answer</h2>
         <div id="suggestionsArea" class="small" style="white-space: pre-line;"></div>
+      </div>
+
+      <!-- ===== THÊM MỚI: Bước 4 – Chấm điểm AI ===== -->
+      <div class="card" id="aiCard">
+        <div class="card-header">
+          <div class="pill">Bước 4</div>
+          <div><strong>Chấm điểm & sửa lỗi bằng AI</strong></div>
+        </div>
+        <p id="aiCount" class="ai-count"></p>
+        <button id="aiGradeBtn" class="btn-primary" type="button">🤖 Chấm điểm tự động</button>
+        <div id="aiStatus" class="status ai-status" role="status" aria-live="polite"></div>
+        <div id="aiProgress" class="progress-bar-container ai-progress"><div id="aiProgressBar" class="progress-bar"></div></div>
+        <div id="aiResult"></div>
       </div>
 
       <div class="footer">© New Tran English App – Tân Trần Ngọc &amp; Google Apps Script</div>
@@ -1470,6 +1511,356 @@
         const text = SUGGESTED_PARAGRAPHS_7[topicId];
         suggestionsArea.textContent = text || "Hiện chưa có gợi ý trả lời cho chủ đề này. Thầy cô sẽ cập nhật sau.";
       };
+    </script>
+
+    <!-- ===== THÊM MỚI: chấm điểm bằng AI. Chạy riêng, không sửa phần ghi âm và nộp bài ở trên ===== -->
+    <script>
+      // Dán địa chỉ máy chấm điểm (Cloudflare Worker) vào giữa hai dấu nháy:
+      const AI_GRADER_URL = "";
+
+      (() => {
+        const MAX_SECONDS = 120; // mỗi câu nghe tối đa 2 phút
+        const RATE = 16000;
+        // Thư viện nén MP3 lamejs 1.2.7 (LGPL-3.0). Không tải được thì tự chuyển sang WAV
+        const LAME_URL = "https://cdn.jsdelivr.net/npm/@breezystack/lamejs@1.2.7/dist/lamejs.iife.js";
+        const LAME_HASH = "sha384-KET6YrYmKZcEZxY3gujbd0H8k7MHKDX/ONdVWD1XoixjS2AuhzMJBHsRDiM8+gH9";
+        const CRITERIA = [
+          ["pronunciation", "Phát âm"], ["fluency", "Trôi chảy"], ["grammar", "Ngữ pháp"],
+          ["vocabulary", "Từ vựng"], ["relevance", "Đúng ý"]
+        ];
+        const ERRORS = {
+          het_luot: "Hôm nay đã hết lượt chấm miễn phí. Lượt mới có lại lúc 7 giờ sáng mai.",
+          ban: "Máy chấm đang đông. Em đợi khoảng 1 phút rồi bấm lại nhé.",
+          mang: "Mạng yếu nên chưa chấm xong. Em bấm lại nhé, câu nào nghe rồi không phải chờ lại.",
+          loi: "Máy chấm gặp lỗi. Em bấm lại nhé, nếu vẫn lỗi thì báo thầy cô."
+        };
+
+        const byId = (id) => document.getElementById(id);
+        const gradeBtn = byId("aiGradeBtn"), statusBox = byId("aiStatus"), resultBox = byId("aiResult");
+        const clips = new Map(); // số thứ tự câu -> { blob, question, cut, audio, heard }
+        let session = 0;         // đổi chủ đề thì tăng, kết quả của chủ đề cũ bị bỏ
+        let waiting = 0;
+        let saving = 0;
+        let busy = false, graded = false, readingSample = false;
+
+        // ---------- Ghi riêng từng câu, song song với bản ghi nộp cho GV ----------
+        startBtn.addEventListener("click", async () => {
+          const turn = ++waiting;
+          if (readingSample) { readingSample = false; speechSynthesis.cancel(); } // đừng ghi lẫn tiếng câu mẫu
+          // Đợi app xin micro xong rồi dùng chung micro đó
+          for (let i = 0; i < 2000 && !(isRecording && micStream); i++) {
+            await sleep(30);
+            if (turn !== waiting) return;
+          }
+          if (isRecording && micStream) recordOne(currentQuestionIndex);
+        });
+
+        function recordOne(index) {
+          const mySession = session;
+          const question = String(questionTexts[index] || "").replace(/^\s*Question\s*\d+\s*[.:]\s*/i, "");
+          const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"]
+            .find((t) => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } });
+          let rec;
+          const parts = [];
+          try {
+            rec = new MediaRecorder(micStream, mime ? { mimeType: mime } : undefined);
+            rec.ondataavailable = (e) => { if (e.data && e.data.size) parts.push(e.data); };
+            rec.start();
+          } catch (e) {
+            console.log("AI: không ghi riêng được câu này", e);
+            say("Trình duyệt này chưa ghi được để chấm điểm. Em mở app bằng Chrome hoặc Safari nhé.", true);
+            return;
+          }
+          const startedAt = Date.now();
+          let cut = false;
+          rec.onstop = () => {
+            saving--;
+            if (mySession === session && parts.length) {
+              clips.set(index, { blob: new Blob(parts, { type: rec.mimeType || mime || "" }), question, cut });
+              graded = false;
+              say("");
+            }
+            refresh();
+          };
+          saving++;
+          const watch = setInterval(() => {
+            cut = Date.now() - startedAt > MAX_SECONDS * 1000;
+            if (isRecording && currentQuestionIndex === index && !cut && rec.state !== "inactive") return;
+            clearInterval(watch);
+            if (rec.state !== "inactive") rec.stop();
+          }, 100);
+        }
+
+        [gradeSelect, topicSelect].forEach((el) => el.addEventListener("change", () => {
+          session++; waiting++;
+          clips.clear();
+          graded = false;
+          resultBox.textContent = "";
+          say("");
+          showProgress(null);
+          refresh();
+        }));
+
+        // ---------- Chuẩn bị âm thanh: cắt khoảng lặng, nén MP3 ----------
+        async function prepare(clip) {
+          const samples = await decode(await clip.blob.arrayBuffer());
+          const FRAME = RATE / 50; // 20ms
+          const levels = [];
+          let peak = 0;
+          for (let i = 0; i + FRAME <= samples.length; i += FRAME) {
+            let sum = 0;
+            for (let j = i; j < i + FRAME; j++) { sum += samples[j] * samples[j]; peak = Math.max(peak, Math.abs(samples[j])); }
+            levels.push(Math.sqrt(sum / FRAME));
+          }
+          const sorted = [...levels].sort((a, b) => a - b);
+          const at = (p) => sorted[Math.floor((sorted.length - 1) * p)] || 0;
+          const limit = Math.max(0.003, Math.min(at(0.1) * 3, at(0.95) * 0.25));
+          let first = -1, last = -1, voiced = 0, pauses = 0;
+          levels.forEach((v, i) => {
+            if (v < limit) return;
+            if (first < 0) first = i;
+            else if (i - last > 75) pauses++; // im quá 1,5 giây
+            last = i; voiced++;
+          });
+          if (voiced < 20) return { silent: true }; // chưa tới 0,4 giây có tiếng
+
+          const from = Math.max(0, first - 12) * FRAME;
+          const to = Math.min(samples.length, (last + 13) * FRAME);
+          const gain = Math.min(6, 0.9 / peak);
+          const pcm = floatTo16BitPCM(samples.subarray(from, to).map((v) => v * gain));
+          const seconds = pcm.length / RATE;
+          try {
+            await loadLame();
+            const enc = new lamejs.Mp3Encoder(1, RATE, 48), out = [];
+            for (let i = 0; i < pcm.length; i += 1152) out.push(new Uint8Array(enc.encodeBuffer(pcm.subarray(i, i + 1152))));
+            out.push(new Uint8Array(enc.flush()));
+            const mp3 = new Uint8Array(await new Blob(out).arrayBuffer());
+            return { type: "mp3", data: uint8ToBase64(mp3), seconds, pauses };
+          } catch (e) {
+            const wav = new Uint8Array(await encodeWav(pcm, RATE).arrayBuffer());
+            return { type: "wav", data: uint8ToBase64(wav), seconds, pauses };
+          }
+        }
+
+        async function decode(buffer) {
+          const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+          let ctx;
+          try { ctx = new Ctx(1, 1, RATE); } catch (e) { ctx = new Ctx(1, 1, 44100); }
+          const audio = await new Promise((ok, no) => {
+            const p = ctx.decodeAudioData(buffer, ok, no);
+            if (p && p.catch) p.catch(no);
+          });
+          return downsampleBuffer(audio.getChannelData(0), audio.sampleRate, RATE);
+        }
+
+        let lamePromise = null;
+        function loadLame() {
+          return lamePromise = lamePromise || new Promise((ok, no) => {
+            const s = document.createElement("script");
+            s.src = LAME_URL; s.integrity = LAME_HASH; s.crossOrigin = "anonymous";
+            s.onload = ok; s.onerror = no;
+            setTimeout(no, 10000);
+            document.head.appendChild(s);
+          });
+        }
+
+        // ---------- Gọi máy chấm ----------
+        async function call(path, body, seconds) {
+          for (let attempt = 0; ; attempt++) {
+            const ctl = new AbortController();
+            const timer = setTimeout(() => ctl.abort(), seconds * 1000);
+            try {
+              // text/plain để trình duyệt không phải hỏi trước (giống cách app gửi bài)
+              const r = await fetch(AI_GRADER_URL.trim().replace(/\/+$/, "") + path, {
+                method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body, signal: ctl.signal
+              });
+              const data = await r.json();
+              if (data.ok) return data;
+              throw Object.assign(new Error(data.code), { code: ERRORS[data.code] ? data.code : "loi" });
+            } catch (e) {
+              if (e.code && ERRORS[e.code]) throw e;
+              if (attempt >= 1) throw Object.assign(new Error(String(e)), { code: "mang" });
+              await sleep(1000);
+            } finally { clearTimeout(timer); }
+          }
+        }
+
+        gradeBtn.onclick = async () => {
+          if (busy) return;
+          if (!AI_GRADER_URL.trim()) return say("Máy chấm điểm chưa được cài đặt. Thầy cô cần dán địa chỉ máy chấm vào app trước.", true);
+          if (isRecording) return say('Em bấm "Dừng & Qua câu tiếp theo" trước rồi chấm nhé.', true);
+          busy = true; refresh();
+          const mySession = session;
+          try {
+            while (saving > 0) await sleep(50);
+            const list = [...clips.entries()].sort((a, b) => a[0] - b[0]);
+            let done = 0;
+            const step = () => {
+              if (mySession !== session) return;
+              say(`Đang nghe bài nói: xong ${done}/${list.length} câu...`);
+              showProgress((done / (list.length + 1)) * 100);
+            };
+            step();
+
+            // Nghe 3 câu cùng lúc. Câu nào nghe rồi thì giữ lại, không tốn lượt lần nữa
+            const queue = [...list];
+            let failed = null;
+            const worker = async () => {
+              while (queue.length && !failed && mySession === session) {
+                const [, clip] = queue.shift();
+                try {
+                  clip.audio = clip.audio || await prepare(clip).catch(() => ({ silent: true }));
+                  if (!clip.audio.silent && !clip.heard) {
+                    clip.heard = await call("/nghe?type=" + clip.audio.type, clip.audio.data, 60);
+                    clip.audio.data = "";
+                  }
+                } catch (e) { failed = failed || e; return; }
+                done++; step();
+              }
+            };
+            await Promise.all([worker(), worker(), worker()]);
+            if (mySession !== session) return;
+            if (failed) throw failed;
+
+            const spoken = list.filter(([, c]) => c.heard && c.heard.text);
+            if (!spoken.length) {
+              say("Máy chưa nghe thấy tiếng nói. Em kiểm tra micro, nói to hơn rồi thử lại nhé.", true);
+              return;
+            }
+            say("Đang chấm điểm và tìm lỗi...");
+            const topic = topicSelect.selectedOptions[0];
+            const kq = await call("/cham", JSON.stringify({
+              topic: topic ? topic.textContent : "",
+              items: spoken.map(([i, c]) => ({ n: i + 1, question: c.question, text: c.heard.text, seconds: c.audio.seconds, pauses: c.audio.pauses }))
+            }), 120);
+            if (mySession !== session) return;
+            render(kq, list, spoken);
+            graded = list.length === clips.size && list.every(([i, c]) => clips.get(i) === c);
+            say("Đã chấm xong!");
+          } catch (e) {
+            console.log("AI:", e);
+            if (mySession === session) say(ERRORS[e.code] || ERRORS.loi, true);
+          } finally {
+            busy = false;
+            showProgress(null);
+            refresh();
+          }
+        };
+
+        // ---------- Hiện kết quả ----------
+        function render(kq, list, spoken) {
+          const weighted = (key) => {
+            let sum = 0, weight = 0;
+            spoken.forEach(([, c]) => {
+              if (typeof c.heard[key] !== "number") return;
+              sum += c.heard[key] * c.audio.seconds; weight += c.audio.seconds;
+            });
+            return weight ? sum / weight : null;
+          };
+          const heardFluency = weighted("fluency");
+          const scores = {
+            ...kq.scores,
+            pronunciation: weighted("pronunciation"),
+            fluency: heardFluency === null ? kq.scores.fluency : (heardFluency + kq.scores.fluency) / 2
+          };
+          const half = (n) => Math.round(n * 2) / 2;
+          const show = (n) => String(half(n)).replace(".", ",");
+          const rows = CRITERIA.filter(([k]) => typeof scores[k] === "number");
+          const total = half(rows.reduce((s, [k]) => s + scores[k], 0) / rows.length);
+          const label = total >= 8 ? "Giỏi lắm!" : total >= 6.5 ? "Khá tốt!" : total >= 5 ? "Cố lên nào!" : "Mình luyện thêm nhé!";
+          const answers = new Map(kq.answers.map((a) => [a.n, a]));
+          let opened = false;
+
+          resultBox.innerHTML = `
+            <div class="ai-total">
+              <div class="ai-total-number">${show(total)}<small>/10</small></div>
+              <div><div class="ai-total-label">${label}</div>
+              <div class="small">Chấm trên ${spoken.length}/${TOTAL_QUESTIONS} câu. Điểm AI để em tham khảo và luyện tập.</div></div>
+            </div>
+            <div class="ai-bars">${rows.map(([k, name]) => `
+              <span>${name}</span><div class="ai-bar"><span style="width:${half(scores[k]) * 10}%"></span></div><strong>${show(scores[k])}</strong>`).join("")}
+            </div>
+            <div class="ai-note"><strong>Nhận xét:</strong> ${vn(kq.summary)}
+              ${kq.tips.length ? `<ul>${kq.tips.map((t) => `<li>${vn(t)}</li>`).join("")}</ul>` : ""}
+            </div>
+            <div class="label" style="margin-top:14px;">Sửa từng câu (bấm vào câu để xem)</div>
+            ${list.map(([i, c]) => {
+              const a = answers.get(i + 1);
+              if (!c.heard || !c.heard.text || !a) {
+                return `<details class="ai-q"><summary>Câu ${i + 1} · <span class="status-error">chưa nghe rõ</span></summary>
+                  <div class="ai-q-body">Em chọn lại câu này ở Bước 1, nói to hơn rồi chấm lại nhé.</div></details>`;
+              }
+              const open = a.errors.length && !opened ? " open" : "";
+              if (open) opened = true;
+              return `<details class="ai-q"${open}>
+                <summary>Câu ${i + 1} · ${a.errors.length ? `<span class="status-error">${a.errors.length} lỗi cần sửa</span>` : '<span class="status-ok">không có lỗi</span>'}</summary>
+                <div class="ai-q-body">
+                  <p class="small">${esc(c.question)}</p>
+                  <p><strong>Em nói:</strong> ${mark(c.heard.text, a.errors)}${c.cut ? ' <span class="small">(chỉ nghe 2 phút đầu)</span>' : ""}</p>
+                  ${a.errors.length ? `<ul class="ai-errors">${a.errors.map((e) => `<li><span class="ai-wrong">${esc(e.wrong)}</span> → <span class="ai-right">${esc(e.right)}</span><br>${vn(e.why)}</li>`).join("")}</ul>` : ""}
+                  ${a.comment ? `<p>${vn(a.comment)}</p>` : ""}
+                  ${a.better ? `<div class="ai-better"><strong>Gợi ý nói hay hơn:</strong><br><span>${esc(a.better)}</span><br>
+                    <button class="btn-secondary" type="button" data-ai-say="${esc(a.better)}">🔊 Nghe câu mẫu</button></div>` : ""}
+                </div></details>`;
+            }).join("")}`;
+        }
+
+        const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+        const vn = (s) => esc(s).replace(/(^|[\s;(])-(?=[a-z])/g, "$1\u2011"); // giữ "-ing", "-s" không bị ngắt dòng
+
+        // Gạch chỗ sai ngay trong lời em nói
+        function mark(text, errors) {
+          const spots = [];
+          errors.forEach((e) => {
+            const words = e.wrong.split(/[^A-Za-z0-9'’]+/).filter(Boolean).map((w) => w.replace(/['’]/g, "['’]"));
+            const m = new RegExp("(^|[^A-Za-z0-9'’])(" + words.join("[^A-Za-z0-9'’]+") + ")(?![A-Za-z0-9'’])", "i").exec(text);
+            if (!m) return;
+            const from = m.index + m[1].length, to = from + m[2].length;
+            if (spots.every((s) => to <= s.from || from >= s.to)) spots.push({ from, to });
+          });
+          let html = "", pos = 0;
+          spots.sort((x, y) => x.from - y.from).forEach((s) => {
+            html += esc(text.slice(pos, s.from)) + `<span class="ai-wrong">${esc(text.slice(s.from, s.to))}</span>`;
+            pos = s.to;
+          });
+          return html + esc(text.slice(pos));
+        }
+
+        resultBox.addEventListener("click", (e) => {
+          const btn = e.target.closest("[data-ai-say]");
+          if (!btn || !("speechSynthesis" in window) || isRecording) return;
+          pauseFullRecording(); // không để tiếng đọc mẫu lọt vào bài nộp cho GV
+          speechSynthesis.cancel();
+          const voice = englishVoice || selectEnglishVoice();
+          const u = new SpeechSynthesisUtterance(btn.dataset.aiSay);
+          u.lang = voice && voice.lang ? voice.lang : "en-US";
+          if (voice) u.voice = voice;
+          u.rate = 0.9;
+          readingSample = true;
+          u.onend = () => { readingSample = false; };
+          speechSynthesis.speak(u);
+        });
+
+        // ---------- Trạng thái ----------
+        function say(text, isError) {
+          statusBox.textContent = text;
+          statusBox.classList.toggle("status-error", !!isError);
+        }
+        function showProgress(percent) {
+          byId("aiProgress").style.display = percent === null ? "none" : "block";
+          byId("aiProgressBar").style.width = Math.max(4, percent || 0) + "%";
+        }
+        function refresh() {
+          const n = clips.size;
+          byId("aiCount").textContent = !n
+            ? "Em trả lời câu hỏi ở Bước 3 trước, AI sẽ nghe rồi chấm điểm và sửa lỗi."
+            : graded ? "Muốn điểm cao hơn, em chọn lại câu ở Bước 1, nói lại rồi chấm tiếp nhé."
+            : n < TOTAL_QUESTIONS ? `Đã có ${n}/${TOTAL_QUESTIONS} câu. Nói đủ ${TOTAL_QUESTIONS} câu rồi chấm một lần là tốt nhất.`
+            : `Đã đủ ${TOTAL_QUESTIONS} câu, em bấm chấm điểm nhé!`;
+          gradeBtn.disabled = busy || !n || graded;
+        }
+        refresh();
+      })();
     </script>
   </body>
 </html>

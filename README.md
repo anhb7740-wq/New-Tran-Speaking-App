@@ -1,1 +1,5 @@
 # New-Tran-Speaking-App
+
+App luyện nói tiếng Anh lớp 7 (`index.html`), bản nâng cấp từ NewTran-G7: thêm **Bước 4 – Chấm điểm & sửa lỗi bằng AI**.
+
+Cách cài máy chấm điểm: xem [may-cham-diem/README.md](may-cham-diem/README.md).
