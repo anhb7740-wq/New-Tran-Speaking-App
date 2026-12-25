@@ -1995,6 +1995,7 @@ const NGUOI = {"anna": {"ten": "Cô Anna", "giong": "anna", "noi": "giọng Mỹ
           <div><p>${vn(k.summary)}</p>${k.tips && k.tips.length ? `<ul class="fix">${k.tips.map((t) => `<li>${vn(t)}</li>`).join("")}</ul>` : ""}</div>
           <div class="row">${clips ? '<button class="btn" type="button" data-act="interview">Nghe cả buổi phỏng vấn</button>' : ""}
             ${practiceAgain ? '<button class="btn" type="button" id="again">' + (practiceAgain.quick ? "Làm đề mới" : "Luyện lại chủ đề này") + '</button>' : ""}
+            ${canSendImages() ? '<button class="btn" type="button" id="sendSheet">Gửi ảnh vào Zalo</button>' : ""}
             <button class="btn" type="button" id="saveSheet">Tải ảnh phiếu chấm</button>
             <button class="btn" type="button" data-act="home">Về giáo trình</button></div>
           <p class="alert" id="sheetNote" role="status" hidden></p>
@@ -2005,57 +2006,95 @@ const NGUOI = {"anna": {"ten": "Cô Anna", "giong": "anna", "noi": "giọng Mỹ
           ${k.practice && k.practice.length ? `<div class="sheet"><h2>Từ và cụm từ nên luyện thêm</h2><div class="row" lang="en">${k.practice.map((w) => `<button class="btn slim" type="button" data-say="${esc(w)}"><svg width="20" height="20"><use href="#ear"/></svg>${esc(w)}</button>`).join("")}</div></div>` : ""}`;
       }
       byId("v-result").addEventListener("click", (e) => {
-        if (e.target.id === "saveSheet") return saveSheet(e.target);
+        if (e.target.id === "saveSheet" || e.target.id === "sendSheet") return saveSheet(e.target.id === "sendSheet");
         if (e.target.id !== "again" || !practiceAgain) return;
         const t = practiceAgain;
         if (leaveRun()) openTest(t, t.quick && againExam ? "exam" : "practice");
       });
 
       // ===================== TẢI ẢNH PHIẾU CHẤM =====================
-      // Vẽ ngay trong máy thành một tấm ảnh dài, không gửi gì ra ngoài. Cách lưu giống app lớp 6, 7
-      async function saveSheet(btn) {
-        if (!sheetNow || btn.disabled) return;
-        const sheet = sheetNow, who = student(), say = (t) => { if (sheetNow === sheet && byId("sheetNote")) alertBox("sheetNote", t); };
-        btn.disabled = true;
-        try {
-          await Promise.race([Promise.all([400, 600, 700].map((w) => document.fonts.load(w + ' 32px "Be Vietnam Pro"', "Aaếữđ"))), sleep(2500)]).catch(() => {}); // mạng chậm thì vẽ bằng chữ của máy
-          const blob = await new Promise((ok) => drawSheet(sheet, who).toBlob(ok, "image/png"));
+      // Vẽ ngay trong máy, không gửi gì ra ngoài. Chia thành vài ảnh cỡ màn hình điện thoại, vì Zalo thu nhỏ ảnh dài thì chữ mờ
+      const canSendImages = () => { try { return matchMedia("(pointer: coarse)").matches && navigator.canShare({ files: [new File(["a"], "a.png", { type: "image/png" })] }); } catch (e) { return false; } };
+      async function sheetFiles(sheet) {
+        if (sheet.files) return sheet.files;
+        await Promise.race([Promise.all([400, 600, 700].map((w) => document.fonts.load(w + ' 32px "Be Vietnam Pro"', "Aaếữđ"))), sleep(2500)]).catch(() => {}); // mạng chậm thì vẽ bằng chữ của máy
+        const who = student(), day = new Date(sheet.when), files = [], pages = drawSheet(sheet, who);
+        const name = ["Phiếu chấm", who.ten, who.lop, sheet.name, [day.getDate(), day.getMonth() + 1, day.getFullYear()].join("-")].filter(Boolean).join(" - ").replace(/[\\/:*?"<>|\s]+/g, " ");
+        for (const page of pages) {
+          const blob = await new Promise((ok) => page.toBlob(ok, "image/png"));
           if (!blob) throw new Error("toBlob");
-          const day = new Date(sheet.when), name = ["Phiếu chấm", who.ten, who.lop, sheet.name, [day.getDate(), day.getMonth() + 1, day.getFullYear()].join("-")].filter(Boolean).join(" - ").replace(/[\\/:*?"<>|\s]+/g, " ") + ".png";
-          const file = new File([blob], name, { type: "image/png" });
+          files.push(new File([blob], name + (pages.length > 1 ? ` - ảnh ${files.length + 1}` : "") + ".png", { type: "image/png" }));
+        }
+        return sheet.files = files;
+      }
+      async function saveSheet(send) {
+        const sheet = sheetNow, buttons = ["saveSheet", "sendSheet"].map(byId).filter(Boolean);
+        if (!sheet || buttons.some((b) => b.disabled)) return;
+        const say = (t) => { if (sheetNow === sheet && byId("sheetNote")) alertBox("sheetNote", t); };
+        buttons.forEach((b) => { b.disabled = true; });
+        try {
+          const files = await sheetFiles(sheet), many = files.length > 1 ? files.length + " ảnh" : "ảnh";
           const iphone = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
-          if (iphone && navigator.canShare && navigator.canShare({ files: [file] })) { // iPhone: bảng chia sẻ có nút "Lưu hình ảnh"
-            try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === "AbortError") return; }
+          if ((send || iphone) && navigator.canShare && navigator.canShare({ files })) { // bảng chia sẻ của máy: có Zalo, iPhone có thêm "Lưu hình ảnh"
+            try { await navigator.share({ files }); return say(""); } catch (e) {
+              if (e.name === "AbortError") return;
+              if (send && !sheet.again) { sheet.again = true; return say("Ảnh đã sẵn sàng. Con bấm lại nút Gửi ảnh vào Zalo nhé."); } // vẽ lâu quá thì máy đòi bấm lại
+            }
           }
-          const a = document.createElement("a");
-          a.href = URL.createObjectURL(blob); a.download = name;
-          document.body.append(a); a.click(); a.remove();
-          setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-          say("Đã lưu ảnh phiếu chấm vào mục Tải xuống của máy.");
+          for (const file of files) {
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(file); a.download = file.name;
+            document.body.append(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+            await sleep(400); // tải liền nhau thì trình duyệt bỏ sót ảnh
+          }
+          say(`Đã lưu ${many} phiếu chấm vào mục Tải xuống của máy.` + (files.length > 1 ? " Trình duyệt có hỏi thì con bấm Cho phép. Gửi lên nhóm thì chọn đủ " + many + "." : ""));
         } catch (e) {
           console.log("Ảnh phiếu:", e);
           say("Máy này chưa lưu được ảnh. Con chụp màn hình giúp nhé.");
-        } finally { btn.disabled = false; }
+        } finally { buttons.forEach((b) => { b.disabled = false; }); }
+      }
+
+      // Chọn chỗ cắt để ít ảnh nhất và các ảnh dài gần bằng nhau. cuts: giữa hai câu. rows: giữa hai dòng, chỉ dùng khi một câu dài hơn cả ảnh
+      function splitPages(cuts, rows, end, MAX = 2250) {
+        const solid = [0, ...cuts, end], points = [];
+        solid.forEach((v, i) => {
+          points.push({ v, cost: 0 });
+          if (solid[i + 1] - v > MAX) rows.filter((r) => r > v + 200 && r < solid[i + 1] - 200).forEach((r) => points.push({ v: r, cost: 300 }));
+        });
+        points[0].best = 0;
+        for (let j = 1; j < points.length; j++) {
+          points[j].best = Infinity;
+          for (let i = j - 1; i >= 0; i--) {
+            const high = points[j].v - points[i].v, over = high > MAX;
+            if (over && i < j - 1) break;
+            const cost = points[i].best + points[j].cost + 1000 + (over ? 1e6 : ((MAX - high) / MAX) ** 2 * 400);
+            if (cost < points[j].best) { points[j].best = cost; points[j].from = i; }
+          }
+        }
+        const pages = [];
+        for (let j = points.length - 1; j > 0; j = points[j].from) pages.unshift([points[points[j].from].v, points[j].v]);
+        return pages;
       }
 
       function drawSheet({ k, name, g, when, exam }, who) {
         const W = 1080, PAD = 56, css = getComputedStyle(document.documentElement), color = (n) => css.getPropertyValue("--" + n).trim();
         const INK = color("ink"), SOFT = color("ink-soft"), RED = color("red"), RIGHT = color("right"), BOARD = color("board"), LINE = color("line"), TINT = color("tint"), CHALK = color("chalk");
-        const ctx = document.createElement("canvas").getContext("2d"), ops = [];
+        const ctx = document.createElement("canvas").getContext("2d"), ops = [], cuts = [], rows = [];
         let y = 0;
         const font = (size, weight) => `${weight} ${size}px "Be Vietnam Pro", system-ui, sans-serif`;
         const rect = (x, top, w, h, fill, at = ops.length) => ops.splice(at, 0, (c) => { c.fillStyle = fill; c.fillRect(x, top, w, h); });
-        // Một đoạn gồm nhiều mẩu chữ [nội dung, màu, độ đậm, gạch bỏ, cỡ riêng], tự xuống hàng khi hết chỗ. "\n" là xuống hàng
-        function text(runs, { size = 32, gap = 12, x = PAD, right = W - PAD } = {}) {
-          const step = Math.round(size * 1.45);
+        // Một đoạn gồm nhiều mẩu chữ [nội dung, màu, độ đậm, gạch bỏ, cỡ riêng], tự xuống hàng khi hết chỗ
+        function text(runs, { size = 31, gap = 12, x = PAD, right = W - PAD } = {}) {
+          const step = Math.round(size * 1.42);
           let at = x;
+          rows.push(y);
           for (const [words, fill = INK, weight = 400, strike, own = size] of runs) {
             const f = font(own, weight);
             ctx.font = f;
-            for (const part of words.match(/\n|\S{1,45}[^\S\n]*|[^\S\n]+/g) || []) {
-              if (part === "\n") { at = x; y += step; continue; }
+            for (const part of words.match(/\S{1,45}\s*|\s+/g) || []) {
               const w = ctx.measureText(part.trimEnd()).width, full = ctx.measureText(part).width;
-              if (at > x && at + w > right) { at = x; y += step; }
+              if (at > x && at + w > right) { at = x; y += step; rows.push(y); }
               if (at === x && !part.trim()) continue;
               const px = at, py = y + step / 2 + (size - own) * 0.36; // chữ nhỏ vẫn đứng cùng chân dòng
               ops.push((c) => { c.font = f; c.fillStyle = fill; c.fillText(part, px, py); if (strike) c.fillRect(px, py, full, Math.max(2, size / 14)); });
@@ -2068,7 +2107,7 @@ const NGUOI = {"anna": {"ten": "Cô Anna", "giong": "anna", "noi": "giọng Mỹ
         const runsOf = (el, fill = INK, weight = 400, strike = false) => [...el.childNodes].flatMap((n) => {
           if (n.nodeType === 3) return [[n.data.replace(/\s+/g, " "), fill, weight, strike]];
           const tag = n.tagName;
-          if (tag === "BR") return [["\n"]];
+          if (tag === "BR") return [["  "]]; // trên ảnh thì lời giải thích nối luôn sau chỗ sửa
           if (tag === "DEL") return runsOf(n, RED, weight, true);
           if (tag === "INS") return runsOf(n, n.closest(".said") ? RED : RIGHT, 700);
           return runsOf(n, n.matches(".small, .soft") ? SOFT : fill, tag === "B" ? 700 : weight, strike);
@@ -2079,19 +2118,22 @@ const NGUOI = {"anna": {"ten": "Cô Anna", "giong": "anna", "noi": "giọng Mỹ
             if (n.tagName === "UL") {
               for (const li of n.children) { const top = y; text([["•", SOFT, 700]], { x: x + 6, right, gap: 0 }); y = top; text(runsOf(li), { x: x + 34, right, gap: 6 }); }
               y += 6;
-            } else if (n.tagName === "DIV") { // khung "Nói hay hơn" và "Theo tiêu chí giám khảo"
+            } else if (n.className === "coach") { // trên ảnh thì gộp thành một đoạn cho gọn
+              y += 4;
+              text([...n.querySelectorAll("b, p, li")].flatMap((q) => [...runsOf(q, SOFT, q.tagName === "B" ? 600 : 400), [q.tagName === "B" ? ": " : " "]]), { x, right, size: 28, gap: 16 });
+            } else if (n.tagName === "DIV") { // khung "Nói hay hơn"
               const at = ops.length, top = y + 4;
               y = top + 20;
               blocks(n, x + 24, right - 24);
               y += 10;
-              if (n.className === "better") rect(x, top, right - x, y - top, TINT, at);
-              else { rect(x, top, right - x, y - top, LINE, at); rect(x + 2, top + 2, right - x - 4, y - top - 4, "#fff", at + 1); }
+              rect(x, top, right - x, y - top, TINT, at);
               y += 18;
-            } else text(runsOf(n, n.matches(".soft") ? SOFT : INK, n.tagName === "B" ? 700 : 400), { x, right, size: n.matches(".small") ? 28 : 32, gap: 10 });
+            } else text(runsOf(n, n.matches(".soft") ? SOFT : INK, n.tagName === "B" ? 700 : 400), { x, right, size: n.matches(".small") ? 28 : 31, gap: 10 });
           }
         }
         const html = (s) => { const t = document.createElement("template"); t.innerHTML = `<div>${s}</div>`; return t.content.firstChild; };
-        const head = (s) => { y += 22; rect(PAD, y, W - PAD * 2, 2, LINE); y += 26; text([[s, BOARD, 700]], { size: 40, gap: 16 }); };
+        const rule = (above, below) => { y += above; rect(PAD, y, W - PAD * 2, 2, LINE); y += below; cuts.push(y - 8); };
+        const head = (s) => { rule(22, 26); text([[s, BOARD, 700]], { size: 40, gap: 16 }); };
 
         // Đầu phiếu: nền bảng xanh, tên thầy cô lấy từ dòng chữ chạy
         const teacher = (byId("marquee").textContent || MARQUEE).replace(/★/g, "").trim();
@@ -2130,7 +2172,7 @@ const NGUOI = {"anna": {"ten": "Cô Anna", "giong": "anna", "noi": "giọng Mỹ
         }
         head(k.answers.length > 1 ? "Sửa từng câu" : "Sửa bài nói");
         k.answers.forEach((a, i) => {
-          if (i) { y += 14; rect(PAD, y, W - PAD * 2, 2, LINE); y += 24; }
+          if (i) rule(14, 24);
           const lv = about(a.question).lv;
           text([[(k.answers.length > 1 ? `Câu ${Number(a.no || a.n)}. ` : "") + a.question + " ", INK, 700], [lv ? `(${LEVEL_NAME[lv]})` : "", SOFT, 600]], { size: 34 });
           blocks(html(noteHtml(a, g)));
@@ -2139,14 +2181,24 @@ const NGUOI = {"anna": {"ten": "Cô Anna", "giong": "anna", "noi": "giọng Mỹ
         y += 22; rect(PAD, y, W - PAD * 2, 2, LINE); y += 22;
         text([["Phòng nói New Tran. Điểm do máy chấm, để con tham khảo và luyện tập.", SOFT]], { size: 26, gap: 30 });
 
-        const canvas = document.createElement("canvas"), scale = Math.min(1, Math.sqrt(16e6 / (W * y)), 16000 / y); // iPhone giới hạn cỡ ảnh
-        canvas.width = Math.floor(W * scale); canvas.height = Math.floor(y * scale);
-        const c = canvas.getContext("2d");
-        c.scale(scale, scale);
-        c.fillStyle = "#fff"; c.fillRect(0, 0, W, y);
-        c.textBaseline = "middle";
-        ops.forEach((draw) => draw(c));
-        return canvas;
+        const pages = splitPages(cuts, rows, y); // từ ảnh thứ hai có dải tên để không lẫn trong nhóm
+        return pages.map(([a, b], i) => {
+          const canvas = document.createElement("canvas"), c = canvas.getContext("2d"), bar = i ? 84 : 0, gap = i ? 22 : 0;
+          canvas.width = W; canvas.height = Math.ceil(bar + gap + b - a + (i < pages.length - 1 ? 14 : 0));
+          c.fillStyle = "#fff"; c.fillRect(0, 0, W, canvas.height);
+          c.textBaseline = "middle";
+          c.save();
+          c.beginPath(); c.rect(0, bar + gap, W, b - a); c.clip();
+          c.translate(0, bar + gap - a);
+          ops.forEach((draw) => draw(c));
+          c.restore();
+          if (i) {
+            c.fillStyle = color("board-deep"); c.fillRect(0, 0, W, bar);
+            c.font = font(30, 700); c.fillStyle = CHALK; c.fillText([who.ten, who.lop && "lớp " + who.lop].filter(Boolean).join(", ") || "Phiếu chấm bài nói", PAD, bar / 2, 760);
+          }
+          if (pages.length > 1) { c.font = font(30, 600); c.fillStyle = color("yellow"); c.textAlign = "right"; c.fillText(`Ảnh ${i + 1}/${pages.length}`, W - PAD, i ? bar / 2 : 78); }
+          return canvas;
+        });
       }
 
       function saveHistory(r) {

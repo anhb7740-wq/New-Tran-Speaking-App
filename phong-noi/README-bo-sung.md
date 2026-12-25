@@ -12,7 +12,7 @@ Trang luyện nói và thi thử với giáo viên ảo, một file `index.html`
 | Lớp 9 | 17 đề nói dài lấy từ kho NewTran-G9, cách thi giống lớp 8 |
 | Theo tiêu chí giám khảo | Đếm lý do, ví dụ, từ nối, lặp lại, dừng lâu trên lời máy đã nghe. Tính trong trang, không tốn lượt chấm |
 | Soát âm thanh | Báo câu không có tiếng hoặc nói quá nhỏ trước khi nộp (`TOO_QUIET`) |
-| Tải ảnh phiếu chấm | Nút ở trang kết quả, cả bài mới chấm lẫn bài xem lại. Vẽ trên máy thành một ảnh PNG dài (`drawSheet`), lấy lại HTML của `noteHtml` nên trang và ảnh giống nhau. iPhone mở bảng chia sẻ để lưu vào Ảnh |
+| Tải ảnh phiếu chấm | Nút ở trang kết quả, cả bài mới chấm lẫn bài xem lại. Vẽ trên máy (`drawSheet`), lấy lại HTML của `noteHtml`, chia thành vài ảnh cỡ màn hình điện thoại (`splitPages`), không cắt giữa câu. Điện thoại có thêm nút "Gửi ảnh vào Zalo" mở bảng chia sẻ của máy. App lớp 6, 7 dùng cùng cách |
 | Mã kích hoạt | `LICENSE_URL` trống thì ai cũng vào được. Điền địa chỉ `/exec` của `ma-kich-hoat/Code.gs` thì phải có mã |
 | Chữ chạy | Mặc định là `MARQUEE`. Có mã thì lấy dòng của giáo viên trong sổ mã |
 

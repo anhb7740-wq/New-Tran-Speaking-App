@@ -332,6 +332,7 @@
         <div id="aiDrive" class="status" role="status" aria-live="polite"></div>
         <div class="ai-actions">
           <button id="aiSaveBtn" class="btn-secondary" type="button" hidden>💾 Lưu phiếu chấm</button>
+          <button id="aiZaloBtn" class="btn-secondary" type="button" hidden>💬 Gửi ảnh vào Zalo</button>
           <button id="aiSendBtn" class="btn-secondary" type="button" hidden>📤 Gửi thầy cô</button>
         </div>
         <div id="aiResult"></div>
@@ -1593,7 +1594,7 @@
 
         const byId = (id) => document.getElementById(id);
         const gradeBtn = byId("aiGradeBtn"), statusBox = byId("aiStatus"), resultBox = byId("aiResult");
-        const saveBtn = byId("aiSaveBtn"), sendPartBtn = byId("aiSendBtn");
+        const saveBtn = byId("aiSaveBtn"), zaloBtn = byId("aiZaloBtn"), sendPartBtn = byId("aiSendBtn");
         const clips = new Map(); // số thứ tự câu -> { blob, question, cut, audio, hearing, heard, tried, note }
         let session = 0;         // đổi chủ đề thì tăng, kết quả của chủ đề cũ bị bỏ
         let waiting = 0;
@@ -2052,43 +2053,91 @@
           return { type, cau, marks: marks.join(", "), bytes: new Uint8Array(await blob.arrayBuffer()) };
         }
 
-        // ---------- Lưu phiếu chấm về máy học sinh (một tấm ảnh dài) ----------
-        saveBtn.onclick = async () => {
-          if (!shown) return;
-          const who = student();
-          const canvas = drawSheet(shown, who);
-          const blob = await new Promise((ok) => canvas.toBlob(ok, "image/png"));
-          if (!blob) return say("Máy này chưa lưu được phiếu. Con chụp màn hình giúp thầy cô nhé.", true);
-          const name = ["Phiếu chấm", who.ten, who.chuDe].filter(Boolean).join(" - ").replace(/[\\/:*?"<>|]/g, " ") + ".png";
-          const file = new File([blob], name, { type: "image/png" });
-          const iphone = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
-          if (iphone && navigator.canShare && navigator.canShare({ files: [file] })) { // iPhone: bảng chia sẻ có nút "Lưu hình ảnh"
-            try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === "AbortError") return; }
+        // ---------- Lưu phiếu chấm về máy học sinh, hoặc gửi vào nhóm Zalo ----------
+        // Chia thành vài ảnh cỡ màn hình điện thoại, vì Zalo thu nhỏ ảnh dài thì chữ mờ
+        function canSendImages() { try { return matchMedia("(pointer: coarse)").matches && navigator.canShare({ files: [new File(["a"], "a.png", { type: "image/png" })] }); } catch (e) { return false; } }
+        let made = {}; // ảnh đã vẽ của phiếu đang hiện, bấm lần sau khỏi vẽ lại
+        async function sheetFiles() {
+          const who = student(), key = who.ten + "|" + who.lop;
+          if (made.sheet === shown && made.key === key) return made.files;
+          const sheet = shown, files = [], pages = drawSheet(sheet, who), day = new Date();
+          const name = ["Phiếu chấm", who.ten, who.lop, who.chuDe, [day.getDate(), day.getMonth() + 1, day.getFullYear()].join("-")].filter(Boolean).join(" - ").replace(/[\\/:*?"<>|\s]+/g, " ");
+          for (const page of pages) {
+            const blob = await new Promise((ok) => page.toBlob(ok, "image/png"));
+            if (!blob) throw new Error("toBlob");
+            files.push(new File([blob], name + (pages.length > 1 ? ` - ảnh ${files.length + 1}` : "") + ".png", { type: "image/png" }));
           }
-          const a = document.createElement("a");
-          a.href = URL.createObjectURL(blob); a.download = name;
-          document.body.appendChild(a); a.click(); a.remove();
-          setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-          say("Đã lưu phiếu chấm vào mục Tải xuống của máy.");
-        };
+          made = { sheet, key, files };
+          return files;
+        }
+        async function saveSheet(send) {
+          if (!shown || saveBtn.disabled) return;
+          saveBtn.disabled = zaloBtn.disabled = true;
+          try {
+            const files = await sheetFiles(), many = files.length > 1 ? files.length + " ảnh" : "ảnh";
+            const iphone = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
+            if ((send || iphone) && navigator.canShare && navigator.canShare({ files })) { // bảng chia sẻ của máy: có Zalo, iPhone có thêm "Lưu hình ảnh"
+              try { await navigator.share({ files }); return say(""); } catch (e) {
+                if (e.name === "AbortError") return;
+                if (send && !made.again) { made.again = true; return say('Ảnh đã sẵn sàng. Con bấm lại nút "Gửi ảnh vào Zalo" nhé.'); } // vẽ lâu quá thì máy đòi bấm lại
+              }
+            }
+            for (const file of files) {
+              const a = document.createElement("a");
+              a.href = URL.createObjectURL(file); a.download = file.name;
+              document.body.appendChild(a); a.click(); a.remove();
+              setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+              await sleep(400); // tải liền nhau thì trình duyệt bỏ sót ảnh
+            }
+            say(`Đã lưu ${many} phiếu chấm vào mục Tải xuống của máy.` + (files.length > 1 ? ` Trình duyệt có hỏi thì con bấm Cho phép. Gửi lên nhóm thì chọn đủ ${many}.` : ""));
+          } catch (e) {
+            console.log("Ảnh phiếu:", e);
+            say("Máy này chưa lưu được phiếu. Con chụp màn hình giúp thầy cô nhé.", true);
+          } finally { saveBtn.disabled = zaloBtn.disabled = false; }
+        }
+        saveBtn.onclick = () => saveSheet(false);
+        zaloBtn.onclick = () => saveSheet(true);
+
+        // Chọn chỗ cắt để ít ảnh nhất và các ảnh dài gần bằng nhau. cuts: giữa hai câu. rows: giữa hai dòng, chỉ dùng khi một câu dài hơn cả ảnh
+        function splitPages(cuts, rows, end, MAX = 2250) {
+          const solid = [0, ...cuts, end], points = [];
+          solid.forEach((v, i) => {
+            points.push({ v, cost: 0 });
+            if (solid[i + 1] - v > MAX) rows.filter((r) => r > v + 200 && r < solid[i + 1] - 200).forEach((r) => points.push({ v: r, cost: 300 }));
+          });
+          points[0].best = 0;
+          for (let j = 1; j < points.length; j++) {
+            points[j].best = Infinity;
+            for (let i = j - 1; i >= 0; i--) {
+              const high = points[j].v - points[i].v, over = high > MAX;
+              if (over && i < j - 1) break;
+              const cost = points[i].best + points[j].cost + 1000 + (over ? 1e6 : ((MAX - high) / MAX) ** 2 * 400);
+              if (cost < points[j].best) { points[j].best = cost; points[j].from = i; }
+            }
+          }
+          const pages = [];
+          for (let j = points.length - 1; j > 0; j = points[j].from) pages.unshift([points[points[j].from].v, points[j].v]);
+          return pages;
+        }
 
         function drawSheet(r, who) {
           const W = 1080, PAD = 60, FONT = '"Inter", system-ui, sans-serif';
           const num = (n) => String(n).replace(".", ",");
           const ctx = document.createElement("canvas").getContext("2d");
-          const rows = [];
+          const rows = [], cuts = [], lines = []; // cuts, lines: chỗ được cắt ảnh, giữa hai câu và giữa hai dòng
           let y = PAD;
           // Mỗi dòng gồm các đoạn chữ [nội dung, màu, đậm, gạch bỏ], tự xuống hàng khi hết chỗ
           const line = (runs, { size = 32, gap = 14, indent = 0, bg } = {}) => {
             const height = Math.round(size * 1.45), left = PAD + indent, right = W - PAD - (bg ? 20 : 0);
             const top = y;
             let x = left;
+            lines.push(y - 6);
             for (const [text, color = "#333", bold, strike] of runs) {
               const font = `${bold ? 700 : 400} ${size}px ${FONT}`;
               ctx.font = font;
               for (const word of String(text == null ? "" : text).match(/\S*\s*/g)) {
                 const w = ctx.measureText(word.trimEnd()).width;
-                if (x > left && x + w > right) { x = left; y += height; }
+                if (x > left && x + w > right) { x = left; y += height; lines.push(y - 6); }
                 rows.push({ word, x, y, font, color, size, strike, w });
                 x += ctx.measureText(word).width;
               }
@@ -2096,7 +2145,7 @@
             y += height + gap;
             if (bg) rows.unshift({ bg, x: left - 20, y: top - 14, w: W - PAD - left + 20, h: y - top - gap + 18 });
           };
-          const head = (text) => { y += 20; line([[text, "#0277a8", true]], { size: 38 }); };
+          const head = (text) => { y += 20; cuts.push(y - 14); line([[text, "#0277a8", true]], { size: 38 }); };
 
           line([["PHIẾU CHẤM BÀI NÓI", "#e85a4f", true]], { size: 48 });
           line([[[who.ten && "Học sinh: " + who.ten, who.lop && "Lớp: " + who.lop, "Chủ đề: " + who.chuDe, new Date().toLocaleDateString("vi-VN")].filter(Boolean).join("  |  "), "#333", true]]);
@@ -2105,7 +2154,8 @@
           line([["Nhận xét: ", "#333", true], [r.summary]], { indent: 20, bg: "#e8f5e8", gap: 24 });
           r.tips.forEach((t) => line([["• " + t]], { indent: 20 }));
           head("Sửa từng câu");
-          r.answers.forEach((a) => {
+          r.answers.forEach((a, i) => {
+            if (i) cuts.push(y - 12);
             line([[`Câu ${a.n}. ${a.question}`, "#333", true]], { gap: 8 });
             if (!a.said || !a.errors) { line([["Máy chưa nghe rõ câu này.", "#c62828"]], { gap: 30 }); return; }
             line([["Con nói: ", "#333", true], [a.said]], { gap: 8 });
@@ -2116,20 +2166,30 @@
           if (r.practice && r.practice.length) { head("Từ và cụm từ nên luyện thêm"); line([[r.practice.join("; ") + "."]]); }
           line([["New Tran English. Phiếu do AI chấm, để con tham khảo và luyện tập.", "#777"]], { size: 26 });
 
-          const H = y + PAD - 14, scale = Math.min(1, Math.sqrt(16e6 / (W * H))); // iPhone giới hạn cỡ ảnh
-          const canvas = document.createElement("canvas");
-          canvas.width = Math.floor(W * scale); canvas.height = Math.floor(H * scale);
-          const c = canvas.getContext("2d");
-          c.scale(scale, scale);
-          c.fillStyle = "#fff"; c.fillRect(0, 0, W, H);
-          c.textBaseline = "top";
-          rows.forEach((o) => {
-            c.fillStyle = o.bg || o.color;
-            if (o.bg) return c.fillRect(o.x, o.y, o.w, o.h);
-            c.font = o.font; c.fillText(o.word, o.x, o.y);
-            if (o.strike) c.fillRect(o.x, o.y + o.size * 0.55, o.w, 2);
+          const pages = splitPages(cuts, lines, y + PAD - 14);
+          return pages.map(([from, to], i) => { // từ ảnh thứ hai có dải tên để không lẫn trong nhóm
+            const canvas = document.createElement("canvas"), c = canvas.getContext("2d"), bar = i ? 84 : 0, gap = i ? 24 : 0;
+            canvas.width = W; canvas.height = Math.ceil(bar + gap + to - from + (i < pages.length - 1 ? 14 : 0));
+            c.fillStyle = "#fff"; c.fillRect(0, 0, W, canvas.height);
+            c.save();
+            c.beginPath(); c.rect(0, bar + gap, W, to - from); c.clip();
+            c.translate(0, bar + gap - from);
+            c.textBaseline = "top";
+            rows.forEach((o) => {
+              c.fillStyle = o.bg || o.color;
+              if (o.bg) return c.fillRect(o.x, o.y, o.w, o.h);
+              c.font = o.font; c.fillText(o.word, o.x, o.y);
+              if (o.strike) c.fillRect(o.x, o.y + o.size * 0.55, o.w, 2);
+            });
+            c.restore();
+            c.textBaseline = "middle"; c.font = `700 30px ${FONT}`;
+            if (i) {
+              c.fillStyle = "#0277a8"; c.fillRect(0, 0, W, bar);
+              c.fillStyle = "#fff"; c.fillText([who.ten, who.lop && "lớp " + who.lop].filter(Boolean).join(", ") || "Phiếu chấm bài nói", PAD, bar / 2, 760);
+            }
+            if (pages.length > 1) { if (!i) c.fillStyle = "#0277a8"; c.textAlign = "right"; c.fillText(`Ảnh ${i + 1}/${pages.length}`, W - PAD, i ? bar / 2 : PAD + 24); }
+            return canvas;
           });
-          return canvas;
         }
 
         // ---------- Hiện kết quả ----------
@@ -2257,7 +2317,7 @@
             : n < TOTAL_QUESTIONS ? `Đã nói ${n}/${TOTAL_QUESTIONS} câu${checked}. Con bấm chấm luôn được, không cần đủ ${TOTAL_QUESTIONS} câu.`
             : `Đã đủ ${TOTAL_QUESTIONS} câu, con bấm chấm điểm nhé!`;
           gradeBtn.disabled = !!grading || (!talking && (!n || !!lastResult));
-          saveBtn.hidden = !shown;
+          saveBtn.hidden = !shown; zaloBtn.hidden = !shown || !canSendImages();
           // Đủ 10 câu thì dùng nút "Nộp bài cho GV" như trước
           sendPartBtn.hidden = !DRIVE_BOX_URL.trim() || (!n && !talking) || enough();
           sendPartBtn.disabled = sending || outOfTurns() || (!talking && !!submitId && submitId === sentId);
