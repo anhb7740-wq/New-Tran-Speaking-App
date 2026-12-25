@@ -1078,7 +1078,7 @@ const NGUOI = {"anna": {"ten": "Cô Anna", "giong": "anna", "noi": "giọng Mỹ
         return (4294967296 * (2097151 & b) + (a >>> 0)).toString(16);
       };
       const bangGiong = {}; // { anna: Promise<{ mã câu: mốc nhép môi }> }
-      const napGiong = (t) => bangGiong[t] = bangGiong[t] || fetch(GIONG_URL + t + "/moc.json").then((r) => { if (!r.ok) throw r.status; return r.json(); }).catch(() => { bangGiong[t] = null; return {}; });
+      const napGiong = (t) => bangGiong[t] = bangGiong[t] || fetch(GIONG_URL + t + "/moc.json", { cache: "no-cache" }).then((r) => { if (!r.ok) throw r.status; return r.json(); }).catch(() => { bangGiong[t] = null; return {}; });
       const aiDay = () => thayCo().giong;
       const loa = new Audio();
       let dungDoc = null, luotDoc = 0;
@@ -1106,8 +1106,12 @@ const NGUOI = {"anna": {"ten": "Cô Anna", "giong": "anna", "noi": "giọng Mỹ
         imGiong();
         const luot = luotDoc, mat = face && MAT[face.id];
         if (text.trim()) {
-          const t = aiDay(), id = maCau(text), bang = await Promise.race([napGiong(t), sleep(3000)]);
+          const id = maCau(text); let t = aiDay(), bang = await Promise.race([napGiong(t), sleep(3000)]);
           if (luot !== luotDoc) return false;
+          if (bang && !bang[id]) { // giọng này chưa đọc câu đó: thử giọng kia, ví dụ câu mẫu
+            t = t === "ben" ? "anna" : "ben"; bang = await Promise.race([napGiong(t), sleep(3000)]);
+            if (luot !== luotDoc) return false;
+          }
           if (bang && bang[id]) {
             const kq = await docTep(GIONG_URL + t + "/" + id + ".mp3", [...bang[id].matchAll(/(\d+)([A-HX])/g)].map((m) => [m[1] / 100, m[2]]), mat);
             if (kq !== "hong") return kq === "xong";
