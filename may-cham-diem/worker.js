@@ -111,12 +111,16 @@ function diemDoRo(doan) {
 const KHOI = {
   6: { tuoi: "11-12", muc: "A1-A2" },
   // Lớp 8: câu 6 là bài trình bày 3 phút (sau 5 phút viết nháp) nên chờ bài dài hơn và chỉ ra nhiều lỗi hơn
-  8: { tuoi: "13-14", muc: "A2", cau6: "a talk of 2-3 minutes (about 12-20 sentences) with an opening, main ideas with reasons or examples, and a closing", loiCau6: 6 }
+  8: { tuoi: "13-14", muc: "A2", cau6: "a talk of 2-3 minutes (about 12-20 sentences) with an opening, main ideas with reasons or examples, and a closing", loiCau6: 6 },
+  9: { tuoi: "14-15", muc: "A2-B1", cau6: "a talk of 2-3 minutes (about 14-22 sentences) with an opening, main ideas with reasons or examples, and a closing", loiCau6: 6 }
 };
+// Lớp 8, 9 thi hội thi tài năng: câu hỏi ngắn cũng cần đủ trả lời, lý do, ví dụ, và lạc đề thì mất điểm nặng
+const CAU_NGAN_HOI_THI = "questions 1-5 need 2-4 sentences: a direct answer, a reason, and an example or extra detail, joined with linking words. An answer that does not address its question must get a low relevance score even if the English is good";
 function theoKhoi(loi, khoi) {
   const k = KHOI[Number(khoi)];
   return !k ? loi : loi.replaceAll("grade 7", "grade " + khoi).replaceAll("Global Success 7", "Global Success " + khoi)
     .replaceAll("12-13 years", k.tuoi + " years").replace(/\bA2\b/g, k.muc)
+    .replace("questions 1-5 need 1-2 sentences", (cu) => k.cau6 ? CAU_NGAN_HOI_THI : cu)
     .replace("a short talk of 5-8 sentences", (cu) => k.cau6 || cu)
     .replace("at most 3 real mistakes", (cu) => k.loiCau6 ? `${cu} (at most ${k.loiCau6} for question 6)` : cu);
 }
