@@ -2054,27 +2054,22 @@
         }
 
         // ---------- Lưu phiếu chấm về máy học sinh, hoặc gửi vào nhóm Zalo ----------
-        // Chia thành vài ảnh cỡ màn hình điện thoại, vì Zalo thu nhỏ ảnh dài thì chữ mờ
         function canSendImages() { try { return matchMedia("(pointer: coarse)").matches && navigator.canShare({ files: [new File(["a"], "a.png", { type: "image/png" })] }); } catch (e) { return false; } }
         let made = {}; // ảnh đã vẽ của phiếu đang hiện, bấm lần sau khỏi vẽ lại
-        async function sheetFiles() {
-          const who = student(), key = who.ten + "|" + who.lop;
-          if (made.sheet === shown && made.key === key) return made.files;
-          const sheet = shown, files = [], pages = drawSheet(sheet, who), day = new Date();
+        async function sheetFile() {
+          const who = student(), key = who.ten + "|" + who.lop, sheet = shown, day = new Date();
+          if (made.sheet === sheet && made.key === key) return made.file;
           const name = ["Phiếu chấm", who.ten, who.lop, who.chuDe, [day.getDate(), day.getMonth() + 1, day.getFullYear()].join("-")].filter(Boolean).join(" - ").replace(/[\\/:*?"<>|\s]+/g, " ");
-          for (const page of pages) {
-            const blob = await new Promise((ok) => page.toBlob(ok, "image/png"));
-            if (!blob) throw new Error("toBlob");
-            files.push(new File([blob], name + (pages.length > 1 ? ` - ảnh ${files.length + 1}` : "") + ".png", { type: "image/png" }));
-          }
-          made = { sheet, key, files };
-          return files;
+          const blob = await new Promise((ok) => drawSheet(sheet, who).toBlob(ok, "image/png"));
+          if (!blob) throw new Error("toBlob");
+          made = { sheet, key, file: new File([blob], name + ".png", { type: "image/png" }) };
+          return made.file;
         }
         async function saveSheet(send) {
           if (!shown || saveBtn.disabled) return;
           saveBtn.disabled = zaloBtn.disabled = true;
           try {
-            const files = await sheetFiles(), many = files.length > 1 ? files.length + " ảnh" : "ảnh";
+            const file = await sheetFile(), files = [file];
             const iphone = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
             if ((send || iphone) && navigator.canShare && navigator.canShare({ files })) { // bảng chia sẻ của máy: có Zalo, iPhone có thêm "Lưu hình ảnh"
               try { await navigator.share({ files }); return say(""); } catch (e) {
@@ -2082,14 +2077,11 @@
                 if (send && !made.again) { made.again = true; return say('Ảnh đã sẵn sàng. Con bấm lại nút "Gửi ảnh vào Zalo" nhé.'); } // vẽ lâu quá thì máy đòi bấm lại
               }
             }
-            for (const file of files) {
-              const a = document.createElement("a");
-              a.href = URL.createObjectURL(file); a.download = file.name;
-              document.body.appendChild(a); a.click(); a.remove();
-              setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-              await sleep(400); // tải liền nhau thì trình duyệt bỏ sót ảnh
-            }
-            say(`Đã lưu ${many} phiếu chấm vào mục Tải xuống của máy.` + (files.length > 1 ? ` Trình duyệt có hỏi thì con bấm Cho phép. Gửi lên nhóm thì chọn đủ ${many}.` : ""));
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(file); a.download = file.name;
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+            say("Đã lưu ảnh phiếu chấm vào mục Tải xuống của máy. Gửi vào Zalo thì con bật HD cho chữ nét nhé.");
           } catch (e) {
             console.log("Ảnh phiếu:", e);
             say("Máy này chưa lưu được phiếu. Con chụp màn hình giúp thầy cô nhé.", true);
@@ -2098,26 +2090,29 @@
         saveBtn.onclick = () => saveSheet(false);
         zaloBtn.onclick = () => saveSheet(true);
 
-        // Chọn chỗ cắt để ít ảnh nhất và các ảnh dài gần bằng nhau. cuts: giữa hai câu. rows: giữa hai dòng, chỉ dùng khi một câu dài hơn cả ảnh
-        function splitPages(cuts, rows, end, MAX = 2250) {
+        // Chia phiếu thành cột như tờ báo để ra một ảnh gần vuông: Zalo thu nhỏ theo cạnh dài nhất (ảnh HD còn 2560), nên ảnh gần vuông giữ chữ to nhất
+        // cuts: chỗ giữa hai câu. rows: chỗ giữa hai dòng, chỉ dùng cho bài nói dài. headOf(cột): chiều cao phần đầu phiếu
+        function splitColumns(cuts, rows, end, colWidth, headOf) {
           const solid = [0, ...cuts, end], points = [];
-          solid.forEach((v, i) => {
-            points.push({ v, cost: 0 });
-            if (solid[i + 1] - v > MAX) rows.filter((r) => r > v + 200 && r < solid[i + 1] - 200).forEach((r) => points.push({ v: r, cost: 300 }));
-          });
-          points[0].best = 0;
-          for (let j = 1; j < points.length; j++) {
-            points[j].best = Infinity;
-            for (let i = j - 1; i >= 0; i--) {
-              const high = points[j].v - points[i].v, over = high > MAX;
-              if (over && i < j - 1) break;
-              const cost = points[i].best + points[j].cost + 1000 + (over ? 1e6 : ((MAX - high) / MAX) ** 2 * 400);
-              if (cost < points[j].best) { points[j].best = cost; points[j].from = i; }
+          solid.forEach((v, i) => { points.push(v); if (solid[i + 1] - v > 1500) points.push(...rows.filter((r) => r > v + 200 && r < solid[i + 1] - 200)); });
+          const fill = (n, high) => { // xếp lần lượt vào n cột cao tối đa high, không vừa thì trả về null
+            const cols = [];
+            for (let i = 0; i < points.length - 1;) {
+              let j = i;
+              while (j + 1 < points.length && points[j + 1] - points[i] <= high) j++;
+              if (j === i || cols.length === n) return null;
+              cols.push([points[i], points[j]]); i = j;
             }
+            return cols;
+          };
+          let best = null;
+          for (let n = 1; n <= 6; n++) {
+            let low = end / n, high = end;
+            while (high - low > 4) { const mid = (low + high) / 2; if (fill(n, mid)) high = mid; else low = mid; }
+            const cols = fill(n, high), side = Math.max(cols.length * colWidth, headOf(cols.length) + high);
+            if (!best || side < best.side * 0.97) best = { cols, side, high };
           }
-          const pages = [];
-          for (let j = points.length - 1; j > 0; j = points[j].from) pages.unshift([points[points[j].from].v, points[j].v]);
-          return pages;
+          return best;
         }
 
         function drawSheet(r, who) {
@@ -2125,7 +2120,7 @@
           const num = (n) => String(n).replace(".", ",");
           const ctx = document.createElement("canvas").getContext("2d");
           const rows = [], cuts = [], lines = []; // cuts, lines: chỗ được cắt ảnh, giữa hai câu và giữa hai dòng
-          let y = PAD;
+          let y = 14;
           // Mỗi dòng gồm các đoạn chữ [nội dung, màu, đậm, gạch bỏ], tự xuống hàng khi hết chỗ
           const line = (runs, { size = 32, gap = 14, indent = 0, bg } = {}) => {
             const height = Math.round(size * 1.45), left = PAD + indent, right = W - PAD - (bg ? 20 : 0);
@@ -2147,9 +2142,8 @@
           };
           const head = (text) => { y += 20; cuts.push(y - 14); line([[text, "#0277a8", true]], { size: 38 }); };
 
-          line([["PHIẾU CHẤM BÀI NÓI", "#e85a4f", true]], { size: 48 });
-          line([[[who.ten && "Học sinh: " + who.ten, who.lop && "Lớp: " + who.lop, "Chủ đề: " + who.chuDe, new Date().toLocaleDateString("vi-VN")].filter(Boolean).join("  |  "), "#333", true]]);
-          line([["Điểm AI (tham khảo): ", "#333", true], [num(r.total) + "/10", "#e85a4f", true], [`  chấm trên ${r.answers.filter((a) => a.said).length}/${TOTAL_QUESTIONS} câu`]], { size: 36 });
+          const said = r.answers.filter((a) => a.said).length;
+          line([[`Chấm trên ${said}/${TOTAL_QUESTIONS} câu. `, "#333", true], ["Điểm AI để tham khảo.", "#555"]]);
           line([[CRITERIA.filter(([k]) => k in r.scores).map(([k, name]) => `${name} ${num(r.scores[k])}`).join(", ")]]);
           line([["Nhận xét: ", "#333", true], [r.summary]], { indent: 20, bg: "#e8f5e8", gap: 24 });
           r.tips.forEach((t) => line([["• " + t]], { indent: 20 }));
@@ -2166,15 +2160,18 @@
           if (r.practice && r.practice.length) { head("Từ và cụm từ nên luyện thêm"); line([[r.practice.join("; ") + "."]]); }
           line([["New Tran English. Phiếu do AI chấm, để con tham khảo và luyện tập.", "#777"]], { size: 26 });
 
-          const pages = splitPages(cuts, lines, y + PAD - 14);
-          return pages.map(([from, to], i) => { // từ ảnh thứ hai có dải tên để không lẫn trong nhóm
-            const canvas = document.createElement("canvas"), c = canvas.getContext("2d"), bar = i ? 84 : 0, gap = i ? 24 : 0;
-            canvas.width = W; canvas.height = Math.ceil(bar + gap + to - from + (i < pages.length - 1 ? 14 : 0));
-            c.fillStyle = "#fff"; c.fillRect(0, 0, W, canvas.height);
+          // Ghép: đầu phiếu chạy ngang, bên dưới là các cột. Chữ ở đầu phiếu to theo khổ ảnh, để nhìn ảnh nhỏ trong nhóm vẫn thấy tên và điểm
+          const COL = W - PAD, zoom = (n) => 0.75 + n * 0.35, headOf = (n) => 240 * zoom(n), { cols, high } = splitColumns(cuts, lines, y, COL, headOf);
+          const z = zoom(cols.length), top = headOf(cols.length) + 30, wide = cols.length * COL + PAD, tall = top + high + 30;
+          const canvas = document.createElement("canvas"), c = canvas.getContext("2d"), scale = Math.min(1, Math.sqrt(16e6 / (wide * tall))); // iPhone giới hạn cỡ ảnh
+          canvas.width = Math.floor(wide * scale); canvas.height = Math.floor(tall * scale);
+          c.scale(scale, scale);
+          c.fillStyle = "#fff"; c.fillRect(0, 0, wide, tall);
+          c.textBaseline = "top";
+          cols.forEach(([from, to], i) => {
             c.save();
-            c.beginPath(); c.rect(0, bar + gap, W, to - from); c.clip();
-            c.translate(0, bar + gap - from);
-            c.textBaseline = "top";
+            c.beginPath(); c.rect(i * COL, top, W, to - from); c.clip();
+            c.translate(i * COL, top - from);
             rows.forEach((o) => {
               c.fillStyle = o.bg || o.color;
               if (o.bg) return c.fillRect(o.x, o.y, o.w, o.h);
@@ -2182,14 +2179,19 @@
               if (o.strike) c.fillRect(o.x, o.y + o.size * 0.55, o.w, 2);
             });
             c.restore();
-            c.textBaseline = "middle"; c.font = `700 30px ${FONT}`;
-            if (i) {
-              c.fillStyle = "#0277a8"; c.fillRect(0, 0, W, bar);
-              c.fillStyle = "#fff"; c.fillText([who.ten, who.lop && "lớp " + who.lop].filter(Boolean).join(", ") || "Phiếu chấm bài nói", PAD, bar / 2, 760);
-            }
-            if (pages.length > 1) { if (!i) c.fillStyle = "#0277a8"; c.textAlign = "right"; c.fillText(`Ảnh ${i + 1}/${pages.length}`, W - PAD, i ? bar / 2 : PAD + 24); }
-            return canvas;
+            if (i) { c.fillStyle = "#d9e2e6"; c.fillRect(i * COL + PAD / 2 - 1, top, 2, high); }
           });
+          c.textBaseline = "middle";
+          const put = (s, x, at, size, weight, fill, room) => { c.font = `${weight} ${size * z}px ${FONT}`; c.fillStyle = fill; c.fillText(s, x, at * z, room); return Math.min(c.measureText(s).width, room || 1e9); };
+          c.fillStyle = "#0277a8"; c.fillRect(0, 0, wide, headOf(cols.length));
+          c.textAlign = "right";
+          const ten = put("/10", wide - PAD, 146, 52, 700, "#cfeaf6"), point = put(num(r.total), wide - PAD - ten - 6 * z, 122, 140, 700, "#fff");
+          c.textAlign = "left";
+          const room = wide - PAD * 2 - ten - point - 40 * z;
+          put([who.ten, who.lop && "lớp " + who.lop].filter(Boolean).join(", ") || "Phiếu chấm bài nói", PAD, 66, 58, 700, "#fff", room);
+          put(`Phiếu chấm bài nói khối ${khoi()}, ${new Date().toLocaleDateString("vi-VN")}`, PAD, 130, 32, 400, "#fff", room);
+          put("Chủ đề: " + who.chuDe, PAD, 180, 32, 700, "#fff", room);
+          return canvas;
         }
 
         // ---------- Hiện kết quả ----------
