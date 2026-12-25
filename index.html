@@ -149,6 +149,15 @@
       .ai-better { background: var(--accent-soft); border-radius: 8px; padding: 10px 12px; }
       .ai-better button { margin-top: 8px; }
     </style>
+
+    <!-- ===== THÊM MỚI: hàng ô số để chọn câu bất kỳ ở Bước 2 ===== -->
+    <style>
+      .q-pick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 6px 0 14px; }
+      .q-pick button { justify-content: center; min-height: 44px; padding: 0; gap: 4px; font-size: 16px; border-radius: 12px; background: #fff; color: var(--text-main); border: 2px solid #e3e6e8; }
+      .q-pick button.done { background: #e8f5e8; border-color: #a5d6a7; color: #1b6e2f; }
+      .q-pick button.now { border-color: #0277a8; box-shadow: 0 0 0 2px rgba(69, 183, 209, 0.35); }
+      @media (min-width: 700px) { .q-pick { grid-template-columns: repeat(10, 1fr); } }
+    </style>
   </head>
 
   <body>
@@ -234,6 +243,9 @@
           <div class="pill">Bước 2</div>
           <div><strong>Nghe & Hiểu câu hỏi</strong></div>
         </div>
+
+        <div class="label">Bấm số để nghe, câu nào trước cũng được:</div>
+        <div class="q-pick" id="qPick"></div>
 
         <div class="flex-row" style="align-items: center; margin-bottom: 10px;">
           <button id="speakQuestionBtn" class="btn-speak" type="button">🔊 Nghe câu hỏi (Listen)</button>
@@ -1109,6 +1121,48 @@
       let answers = new Array(TOTAL_QUESTIONS).fill("");
       let currentQuestionIndex = 0;
       let hasCompletedTopic = false;
+      let moveTimer = null; // đang hẹn chuyển câu sau khi bấm Dừng
+
+      // ======= chọn câu bất kỳ, không cần theo thứ tự =======
+      const qPick = document.getElementById("qPick");
+      for (let i = 0; i < TOTAL_QUESTIONS; i++) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.onclick = () => { if (!isRecording || i !== currentQuestionIndex) chooseQuestion(i); };
+        qPick.appendChild(b);
+      }
+
+      function showPicked() {
+        [...qPick.children].forEach((b, i) => {
+          const now = i === currentQuestionIndex, done = recordedFlags[i] && !(now && isRecording);
+          b.className = (now ? "now" : "") + (done ? " done" : "");
+          b.textContent = (i + 1) + (done ? " ✓" : "");
+          b.setAttribute("aria-label", "Câu " + (i + 1) + (done ? ", đã trả lời" : ""));
+          b.setAttribute("aria-current", now ? "true" : "false");
+        });
+      }
+
+      function chooseQuestion(i) {
+        const part = i < 5 ? "part1" : i === 5 ? "part2" : "part3";
+        if (partSelect.value !== part) { partSelect.value = part; renderQuestions(); }
+        questionList.querySelector('[data-qindex="' + i + '"]').click();
+        speakText(questionTextarea.value);
+      }
+
+      // Câu chưa trả lời gần nhất phía sau, hết thì vòng lại từ câu 1. Đủ 10 câu thì trả về -1
+      function nextUnanswered() {
+        for (let k = 1; k < TOTAL_QUESTIONS; k++) {
+          const i = (currentQuestionIndex + k) % TOTAL_QUESTIONS;
+          if (!recordedFlags[i]) return i;
+        }
+        return -1;
+      }
+
+      function checkCompleted() {
+        if (!allTenQuestionsRecorded()) return;
+        hasCompletedTopic = true;
+        suggestBtn.disabled = false;
+      }
 
       function resetTopicState() {
         questionTexts = new Array(TOTAL_QUESTIONS).fill("");
@@ -1158,11 +1212,15 @@
             sendBtn.disabled = false;
 
             if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+            clearTimeout(moveTimer); // đã tự chọn câu thì đừng nhảy sang câu khác nữa
+            pauseFullRecording();    // đang nói mà chọn câu khác: chốt câu đang nói, ngừng ghi
             isRecording = false;
             ignore_onend = true;
             startBtn.disabled = false;
             stopBtn.disabled = true;
-            statusEl.textContent = 'Nhấn "Bắt đầu nói" để trả lời.';
+            statusEl.textContent = 'Câu ' + qNum + ': nhấn "Bắt đầu nói" để trả lời.';
+            checkCompleted();
+            showPicked();
           };
 
           questionList.appendChild(div);
@@ -1269,6 +1327,8 @@
 
       // ===================== Start/Stop speaking =====================
       startBtn.onclick = async () => {
+        pendingSpeakText = null; // máy đang đọc câu hỏi thì ngừng đọc, không để lọt vào bài nói
+        if ("speechSynthesis" in window) window.speechSynthesis.cancel();
         try {
           await startFullRecordingIfNeeded();
           resumeFullRecording();
@@ -1281,7 +1341,6 @@
           }
         } catch (err) {
           console.log(err);
-          recordedFlags[currentQuestionIndex] = true;
           statusEl.textContent = "Không thể khởi tạo ghi âm. Vui lòng kiểm tra quyền Microphone.";
           return;
         }
@@ -1290,7 +1349,8 @@
         isRecording = true;
         startBtn.disabled = true;
         stopBtn.disabled = false;
-        statusEl.textContent = "Đang ghi âm... Hãy nói câu trả lời của bạn.";
+        statusEl.textContent = "Đang ghi âm câu " + (currentQuestionIndex + 1) + "... Hãy nói câu trả lời của bạn.";
+        showPicked();
       };
 
       stopBtn.onclick = () => {
@@ -1305,36 +1365,17 @@
           answers[currentQuestionIndex] = currentAns;
           answerText.value = currentAns;
         }
+        showPicked();
 
-        setTimeout(() => {
-          const activeItem = document.querySelector(".question-item.active");
-
-          if (activeItem && activeItem.nextElementSibling) {
-            activeItem.nextElementSibling.click();
-            const nextText = questionTextarea.value;
-            if (nextText) {
-              speakText(nextText);
-              statusEl.textContent = "Đã chuyển câu & Đang đọc câu hỏi...";
-            }
+        clearTimeout(moveTimer);
+        moveTimer = setTimeout(() => {
+          checkCompleted();
+          const next = nextUnanswered();
+          if (next >= 0) {
+            chooseQuestion(next);
+            statusEl.textContent = "Đã chuyển sang câu " + (next + 1) + " & Đang đọc câu hỏi...";
           } else {
-            const partOrder = ["part1", "part2", "part3"];
-            const idx = partOrder.indexOf(partSelect.value);
-
-            if (idx !== -1 && idx < partOrder.length - 1) {
-              partSelect.value = partOrder[idx + 1];
-              renderQuestions();
-              const nextText = questionTextarea.value;
-              if (nextText) {
-                speakText(nextText);
-                statusEl.textContent = "Đã chuyển sang phần mới & Đang đọc câu hỏi...";
-              } else {
-                statusEl.textContent = "Đã chuyển sang phần mới.";
-              }
-            } else {
-              statusEl.textContent = "Đã hết tất cả câu hỏi của chủ đề này.";
-              hasCompletedTopic = true;
-              suggestBtn.disabled = false;
-            }
+            statusEl.textContent = "Đã trả lời đủ 10 câu của chủ đề này. Muốn nói lại câu nào thì bấm số câu đó.";
           }
 
           startBtn.disabled = false;
@@ -1378,13 +1419,10 @@
           answerText.value = currentAns;
         }
 
-        if (!hasCompletedTopic) {
-          alert("Bạn cần để ứng dụng chạy hết 10 câu hỏi (cả 3 phần) rồi mới nộp bài cho giáo viên." + sendPartHint());
-          return;
-        }
-
-        if (!allTenQuestionsRecorded()) {
-          alert("Bạn phải bấm 'Bắt đầu nói' và trả lời đủ 10 câu (Q1→Q10) thì mới nộp được bài." + sendPartHint());
+        if (!hasCompletedTopic || !allTenQuestionsRecorded()) {
+          const missing = recordedFlags.map((done, i) => (done ? 0 : i + 1)).filter(Boolean);
+          alert("Bạn cần trả lời đủ 10 câu (câu nào trước cũng được) rồi mới nộp bài cho giáo viên." +
+            (missing.length ? "\n\nCòn thiếu câu: " + missing.join(", ") + "." : "") + sendPartHint());
           return;
         }
 
@@ -1519,7 +1557,7 @@
       // gợi ý
       suggestBtn.onclick = () => {
         if (!hasCompletedTopic) {
-          alert("Bạn cần chạy hết 10 câu (từ câu 1 đến câu 10) trước khi xem gợi ý để tránh phụ thuộc vào bài mẫu.");
+          alert("Bạn cần trả lời đủ 10 câu (câu nào trước cũng được) trước khi xem gợi ý để tránh phụ thuộc vào bài mẫu.");
           return;
         }
         const topicId = topicSelect.value;
