@@ -866,7 +866,7 @@
       }
 
       async function startWavRecordingIfNeeded() {
-        if (isFullRecordingStarted && recorderMode === "wav") return;
+        if (isFullRecordingStarted && recorderMode === "wav" && wavCtx) return;
 
         await ensureMicStream();
 
@@ -935,7 +935,7 @@
 
       // =================== MediaRecorder path ===================
       async function startMediaRecordingIfNeeded() {
-        if (isFullRecordingStarted && recorderMode === "media" && mediaRecorder) return;
+        if (isFullRecordingStarted && recorderMode === "media" && mediaRecorder && mediaRecorder.state !== "inactive") return; // nộp xong thì máy ghi đã tắt: nói tiếp là mở bản ghi mới
 
         if (!window.MediaRecorder) throw new Error("MediaRecorder not supported");
         await ensureMicStream();
@@ -993,6 +993,7 @@
 
       function stopFullRecording(cb) {
         if (!isFullRecordingStarted) { cb && cb(null); return; }
+        if (recorderMode === "media" ? mediaRecorder && mediaRecorder.state === "inactive" : !wavCtx) { cb && cb(fullAudioBlob); return; } // bấm nộp lại khi chưa nói gì thêm: gửi lại bản vừa rồi
         if (recorderMode === "media" && mediaRecorder) {
           try { mediaRecorder.requestData(); } catch(e){}
           const prevOnStop = mediaRecorder.onstop;
@@ -1003,7 +1004,7 @@
           };
           try { mediaRecorder.stop(); } catch (e) { cb && cb(null); }
         } else if (recorderMode === "wav") {
-          stopWavRecording(cb);
+          stopWavRecording((blob) => { fullAudioBlob = blob; cb && cb(blob); });
         } else {
           cb && cb(null);
         }
@@ -1575,7 +1576,9 @@
       const DRIVE_BOX_URL = "https://script.google.com/macros/s/AKfycbzbQCaOE6C-UdxrUhjFAFjSPMj_bt3cQpHPhRai9TqHN42lq1Lyd2NvI8gJPLXNBrnO/exec";
 
       (() => {
-        const MAX_SECONDS = 120; // mỗi câu nghe tối đa 2 phút
+        const ONE = TOTAL_QUESTIONS === 1; // app lớp 9: mỗi chủ đề một bài nói dài, máy chấm hiểu đó là câu 6
+        const maxSeconds = (i) => khoi() >= 8 && (ONE || i === 5) ? 183 : 120; // mỗi câu nghe tối đa 2 phút, bài nói dài khối 8, 9 là 3 phút
+        const numberOf = (i) => ONE ? 6 : i + 1;
         const RATE = 16000;
         // Thư viện nén MP3 lamejs 1.2.7 (LGPL-3.0). Không tải được thì tự chuyển sang WAV
         const LAME_URL = "https://cdn.jsdelivr.net/npm/@breezystack/lamejs@1.2.7/dist/lamejs.iife.js";
@@ -1636,11 +1639,12 @@
             return;
           }
           const startedAt = Date.now();
+          const limit = maxSeconds(index);
           let cut = false;
           rec.onstop = () => {
             saving--;
             if (mySession === session && parts.length) {
-              clips.set(index, { blob: new Blob(parts, { type: rec.mimeType || mime || "" }), question, cut });
+              clips.set(index, { blob: new Blob(parts, { type: rec.mimeType || mime || "" }), question, cut: cut && Math.floor(limit / 60) });
               lastResult = null;
               submitId = "";
               say("");
@@ -1653,7 +1657,7 @@
           saving++;
           refresh();
           const check = () => {
-            cut = Date.now() - startedAt > MAX_SECONDS * 1000;
+            cut = Date.now() - startedAt > limit * 1000;
             if (isRecording && currentQuestionIndex === index && !cut && rec.state !== "inactive") return;
             clearInterval(watch);
             stopBtn.removeEventListener("click", check);
@@ -1842,7 +1846,7 @@
 
         // Chấm song song: nói xong câu nào thì nghe và nhận xét luôn câu đó, trong lúc học sinh trả lời câu sau.
         // Lúc nộp chỉ còn câu cuối và điểm tổng. Hỏng thì thôi, bấm chấm hay nộp sẽ làm lại
-        const toItem = ([i, c], detail) => ({ n: i + 1, question: c.question, text: c.heard.text, seconds: c.audio.seconds, pauses: c.audio.pauses, clarity: c.heard.pronunciation, detail });
+        const toItem = ([i, c], detail) => ({ n: numberOf(i), question: c.question, text: c.heard.text, seconds: c.audio.seconds, pauses: c.audio.pauses, clarity: c.heard.pronunciation, detail });
         let noting = null;
         async function gradeAhead(clip) {
           if (!AI_GRADER_URL.trim() || Date.now() < freshAt || outOfTurns()) return;
@@ -1863,7 +1867,7 @@
         }
         function keepNotes(list, kq, last) { // chưa phải lượt cuối mà AI trả thiếu thì để lượt cuối hỏi lại
           const fresh = new Map(kq.answers.map((a) => [a.n, a]));
-          list.forEach(([i, c]) => { const a = fresh.get(i + 1); if (!c.note && a && (a.better || last)) c.note = a; });
+          list.forEach(([i, c]) => { const a = fresh.get(numberOf(i)); if (!c.note && a && (a.better || last)) c.note = a; });
         }
 
         gradeBtn.onclick = async () => {
@@ -1940,7 +1944,7 @@
 
         // ---------- Gửi bản ghi âm và phiếu chấm vào Drive của thầy cô ----------
         const enough = () => hasCompletedTopic && allTenQuestionsRecorded(); // cùng điều kiện với nút nộp cũ
-        const student = () => ({ ten: byId("studentName").value.trim(), lop: byId("studentClass").value.trim(), chuDe: topicName().split(" - ")[0] });
+        const student = () => ({ ten: byId("studentName").value.trim(), lop: byId("studentClass").value.trim(), chuDe: topicName().replace(/ - (?:(?! - ).)*$/, "") });
         // Mỗi học sinh nộp tối đa 2 lần mỗi ngày. Hộp nhận bài mới là nơi đếm và chặn; ở đây hỏi trước để báo sớm
         let turns = { key: "", left: null };
         const turnKey = () => { const w = student(); return w.ten && w.lop ? [new Date().toDateString(), khoi(), w.lop, w.ten].join("|").toLowerCase() : ""; };
@@ -2009,7 +2013,7 @@
             const file = await joinAudio(list.filter(([, c]) => c.audio.bytes));
             // Các câu trước đã nghe xong thì chấm nốt ngay trong lúc gửi bản ghi âm, đỡ chờ
             if (AI_GRADER_URL.trim() && !lastResult && list.filter(([, c]) => !c.audio.silent && !c.heard).length <= 2) startGrading();
-            const got = await box({ viec: "ghi_am", khoi: khoi(), loai: file.type, moc: file.marks, cau: file.cau, soCau: list.length, data: uint8ToBase64(file.bytes) });
+            const got = await box({ viec: "ghi_am", khoi: khoi(), loai: file.type, moc: file.marks, cau: file.cau, soCau: list.length, tongCau: TOTAL_QUESTIONS, data: uint8ToBase64(file.bytes) });
             saved = true;
             if (typeof got.con === "number") turns = { key: turnKey(), left: got.con };
             const left = got.con === 0 ? " Con đã nộp đủ 2 lần hôm nay." : got.con === 1 ? " Hôm nay con còn 1 lần nộp." : "";
@@ -2019,7 +2023,7 @@
               if (!lastResult && failCode !== "het_luot") await startGrading();
               if (mySession === session) sheet = lastResult;
             }
-            const reply = await box({ viec: "phieu", soCau: list.length, phieu: sheet, hetLuot: !sheet && failCode === "het_luot" });
+            const reply = await box({ viec: "phieu", khoi: khoi(), soCau: list.length, tongCau: TOTAL_QUESTIONS, phieu: sheet, hetLuot: !sheet && failCode === "het_luot" });
             if (submitId === id) sentId = id;
             note((sheet ? "✅ Đã gửi bản ghi âm và phiếu chấm về Drive của thầy cô."
               : "✅ Đã gửi bản ghi âm về Drive của thầy cô." + (!reply.bu ? "" : failCode === "het_luot" ? " Hôm nay hết lượt chấm, sáng mai máy tự làm phiếu cho con."
@@ -2042,7 +2046,7 @@
           for (const [i, c] of list) {
             marks.push(`Câu ${i + 1} ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`);
             const bytes = body(c.audio);
-            cau.push({ n: i + 1, question: c.question, seconds: c.audio.seconds, pauses: c.audio.pauses, silent: c.audio.silent, tu: pos, den: pos + bytes.length,
+            cau.push({ n: numberOf(i), question: c.question, seconds: c.audio.seconds, pauses: c.audio.pauses, silent: c.audio.silent, tu: pos, den: pos + bytes.length,
               nghe: c.heard ? { text: c.heard.text, pronunciation: c.heard.pronunciation, fluency: c.heard.fluency } : undefined }); // nghe rồi thì máy chấm bù khỏi nghe lại
             pos += bytes.length + gap.length;
             parts.push(bytes, gap);
@@ -2143,14 +2147,14 @@
           const head = (text) => { y += 20; cuts.push(y - 14); line([[text, "#0277a8", true]], { size: 38 }); };
 
           const said = r.answers.filter((a) => a.said).length;
-          line([[`Chấm trên ${said}/${TOTAL_QUESTIONS} câu. `, "#333", true], ["Điểm AI để tham khảo.", "#555"]]);
+          line([[ONE ? "Chấm trên cả bài nói. " : `Chấm trên ${said}/${TOTAL_QUESTIONS} câu. `, "#333", true], ["Điểm AI để tham khảo.", "#555"]]);
           line([[CRITERIA.filter(([k]) => k in r.scores).map(([k, name]) => `${name} ${num(r.scores[k])}`).join(", ")]]);
           line([["Nhận xét: ", "#333", true], [r.summary]], { indent: 20, bg: "#e8f5e8", gap: 24 });
           r.tips.forEach((t) => line([["• " + t]], { indent: 20 }));
-          head("Sửa từng câu");
+          head(ONE ? "Sửa bài nói" : "Sửa từng câu");
           r.answers.forEach((a, i) => {
             if (i) cuts.push(y - 12);
-            line([[`Câu ${a.n}. ${a.question}`, "#333", true]], { gap: 8 });
+            line([[(ONE ? "" : `Câu ${a.n}. `) + a.question, "#333", true]], { gap: 8 });
             if (!a.said || !a.errors) { line([["Máy chưa nghe rõ câu này.", "#c62828"]], { gap: 30 }); return; }
             line([["Con nói: ", "#333", true], [a.said]], { gap: 8 });
             a.errors.forEach((e) => line([["✗ ", "#c62828"], [e.wrong, "#c62828", false, true], ["  →  "], [e.right, "#1b8f3b", true], [e.why ? "  (" + e.why + ")" : "", "#555"]], { indent: 24, gap: 8 }));
@@ -2221,7 +2225,7 @@
             <div class="ai-total">
               <div class="ai-total-number">${show(total)}<small>/10</small></div>
               <div><div class="ai-total-label">${label}</div>
-              <div class="small">Chấm trên ${spoken.length}/${TOTAL_QUESTIONS} câu. Điểm AI để con tham khảo và luyện tập.</div></div>
+              <div class="small">Chấm trên ${ONE ? "cả bài nói" : `${spoken.length}/${TOTAL_QUESTIONS} câu`}. Điểm AI để con tham khảo và luyện tập.</div></div>
             </div>
             <div class="ai-bars">${rows.map(([k, name]) => `
               <span>${name}</span><div class="ai-bar"><span style="width:${half(scores[k]) * 10}%"></span></div><strong>${show(scores[k])}</strong>`).join("")}
@@ -2229,20 +2233,20 @@
             <div class="ai-note"><strong>Nhận xét:</strong> ${vn(kq.summary)}
               ${kq.tips.length ? `<ul>${kq.tips.map((t) => `<li>${vn(t)}</li>`).join("")}</ul>` : ""}
             </div>
-            <div class="label" style="margin-top:14px;">Sửa từng câu (bấm vào câu để xem)</div>
+            <div class="label" style="margin-top:14px;">${ONE ? "Sửa bài nói" : "Sửa từng câu (bấm vào câu để xem)"}</div>
             ${list.map(([i, c]) => {
               const a = c.note;
               if (!c.heard || !c.heard.text || !a) {
-                return `<details class="ai-q"><summary>Câu ${i + 1} · <span class="status-error">chưa nghe rõ</span></summary>
-                  <div class="ai-q-body">Con chọn lại câu này ở Bước 1, nói to hơn rồi chấm lại nhé.</div></details>`;
+                return `<details class="ai-q"><summary>${ONE ? "Bài nói" : "Câu " + (i + 1)} · <span class="status-error">chưa nghe rõ</span></summary>
+                  <div class="ai-q-body">${ONE ? "Con nói lại bài này, nói" : "Con chọn lại câu này ở Bước 1, nói"} to hơn rồi chấm lại nhé.</div></details>`;
               }
               const open = a.errors.length && !opened ? " open" : "";
               if (open) opened = true;
               return `<details class="ai-q"${open}>
-                <summary>Câu ${i + 1} · ${a.errors.length ? `<span class="status-error">${a.errors.length} lỗi cần sửa</span>` : '<span class="status-ok">không có lỗi</span>'}</summary>
+                <summary>${ONE ? "Bài nói" : "Câu " + (i + 1)} · ${a.errors.length ? `<span class="status-error">${a.errors.length} lỗi cần sửa</span>` : '<span class="status-ok">không có lỗi</span>'}</summary>
                 <div class="ai-q-body">
                   <p class="small">${esc(c.question)}</p>
-                  <p><strong>Con nói:</strong> ${mark(c.heard.text, a.errors)}${c.cut ? ' <span class="small">(chỉ nghe 2 phút đầu)</span>' : ""}</p>
+                  <p><strong>Con nói:</strong> ${mark(c.heard.text, a.errors)}${c.cut ? ' <span class="small">(chỉ nghe ${c.cut} phút đầu)</span>' : ""}</p>
                   ${a.errors.length ? `<ul class="ai-errors">${a.errors.map((e) => `<li><span class="ai-wrong">${esc(e.wrong)}</span> → <span class="ai-right">${esc(e.right)}</span><br>${vn(e.why)}</li>`).join("")}</ul>` : ""}
                   ${a.comment ? `<p>${vn(a.comment)}</p>` : ""}
                   ${a.better ? `<div class="ai-better"><strong>Gợi ý nói hay hơn:</strong><br><span>${esc(a.better)}</span><br>
@@ -2310,7 +2314,10 @@
         function refresh() {
           const n = clips.size, talking = saving > 0 && isRecording;
           const noted = [...clips.values()].filter((c) => c.note).length, checked = noted ? ` (máy đã xem xong ${noted} câu)` : "";
-          byId("aiCount").textContent = talking
+          byId("aiCount").textContent = ONE ? (talking ? "Đang ghi bài nói của con. Nói xong con bấm Dừng."
+            : !n ? "Con nói bài ở Bước 3 trước, AI sẽ nghe rồi chấm điểm và sửa lỗi."
+            : lastResult ? "Muốn điểm cao hơn, con nói lại rồi chấm tiếp nhé." : `Đã ghi xong bài nói${noted ? " (máy đã xem xong)" : ""}, con bấm chấm điểm nhé!`)
+            : talking
             ? `Đã nói ${n}/${TOTAL_QUESTIONS} câu${checked}, đang ghi câu ${currentQuestionIndex + 1}. Nói xong con bấm "Dừng & Qua câu tiếp theo".`
             : !n
             ? "Con trả lời câu hỏi ở Bước 3 trước, AI sẽ nghe rồi chấm điểm và sửa lỗi."
@@ -2321,7 +2328,7 @@
           gradeBtn.disabled = !!grading || (!talking && (!n || !!lastResult));
           saveBtn.hidden = !shown; zaloBtn.hidden = !shown || !canSendImages();
           // Đủ 10 câu thì dùng nút "Nộp bài cho GV" như trước
-          sendPartBtn.hidden = !DRIVE_BOX_URL.trim() || (!n && !talking) || enough();
+          sendPartBtn.hidden = ONE || !DRIVE_BOX_URL.trim() || (!n && !talking) || enough();
           sendPartBtn.disabled = sending || outOfTurns() || (!talking && !!submitId && submitId === sentId);
           sendPartBtn.textContent = `📤 Gửi thầy cô ${n + (talking && !clips.has(currentQuestionIndex) ? 1 : 0)} câu đã nói`; // tính cả câu đang nói
         }
