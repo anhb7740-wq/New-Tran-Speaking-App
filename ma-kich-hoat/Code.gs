@@ -3,6 +3,7 @@
 // Gắn trong một Google Sheet riêng của thầy cô. Mỗi dòng là một mã, mỗi mã chỉ chạy trên một máy tại một thời điểm.
 // Sửa trực tiếp trong bảng được: khóa mã, đặt ngày hết hạn, ghi tên học sinh. Menu "Mã học sinh" để tạo mã và gỡ máy.
 // Bảng "Giáo viên": mỗi giáo viên được cấp phép một dòng, có dòng chữ chạy riêng. Khóa một giáo viên thì mọi mã học sinh của họ ngừng chạy.
+// Trạng thái "Mọi máy": mã chủ của thầy cô, vào được trên mọi máy, không giới hạn số lần đổi. Không gửi cho học sinh.
 // Hộp nhận bài, Máy chấm: để trống thì dùng của chủ sổ. Giáo viên khác nên điền địa chỉ của họ để bài và lượt chấm không dồn về chủ sổ.
 
 const TEN_BANG = 'Mã kích hoạt';
@@ -11,13 +12,14 @@ const BANG_GV = 'Giáo viên';
 const COT_GV = ['Mã giáo viên', 'Họ tên', 'Dòng chữ chạy', 'Trạng thái', 'Hết hạn', 'Hộp nhận bài', 'Máy chấm'];
 // Giáo viên đầu tiên là chủ sổ. Học sinh không ghi mã giáo viên thì tính của người này
 const CHU_SO = ['Mr. Tân Trần Ngọc', '★ Mr. Tân Trần Ngọc – Xuân Phú lower secondary school ★'];
+const TRANG_THAI = ['Mở', 'Khóa', 'Mọi máy'];
 const DOI_TOI_DA = 2;     // học sinh tự đổi máy tối đa mấy lần trong 30 ngày
 const SAI_TOI_DA = 8;     // nhập sai mấy lần thì phải đợi 10 phút
 const CHU = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // bỏ I, L, O, 0, 1 cho khỏi nhìn nhầm
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Mã học sinh')
-    .addItem('Tạo mã mới…', 'taoMa').addItem('Thêm giáo viên…', 'themGv').addSeparator()
+    .addItem('Tạo mã mới…', 'taoMa').addItem('Thêm giáo viên…', 'themGv').addItem('Tạo mã chủ (mọi máy)', 'taoMaChu').addSeparator()
     .addItem('Gỡ máy khỏi mã đang chọn', 'goMay')
     .addItem('Khóa mã đang chọn', 'khoaMa').addItem('Mở lại mã đang chọn', 'moMa').addToUi();
 }
@@ -34,13 +36,15 @@ function bang_() {
     sh.setFrozenRows(1);
     sh.getRange('A:C').setNumberFormat('@');
     sh.getRange('J:J').setNumberFormat('@');
-    sh.getRange('D2:D').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['Mở', 'Khóa'], true).build());
+    chonTrangThai_(sh);
     sh.getRange('E2:E').setNumberFormat('dd/MM/yyyy');
     sh.getRange('G2:H').setNumberFormat('dd/MM/yyyy HH:mm');
     sh.hideColumns(10);
   }
   return sh;
 }
+
+function chonTrangThai_(sh) { sh.getRange('D2:D').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(TRANG_THAI, true).build()); }
 
 function bangGv_() {
   const ss = SpreadsheetApp.getActive();
@@ -102,7 +106,11 @@ function xuLy_(bai) {
   const cua = timGv_(d[10]);
   if (!cua || cua.khoa || cua.hetHan) return { ok: false, code: 'gv_khoa' };
 
-  const mayCu = String(d[9] || '');
+  const mayCu = String(d[9] || ''), moiMay = String(d[3]).trim() === 'Mọi máy';
+  if (moiMay && (bai.viec === 'kiem_tra' || bai.viec === 'kich_hoat')) { // mã chủ: không gắn máy, chỉ ghi lần dùng gần nhất
+    if (!(d[7] instanceof Date) || nay - d[7] > 3600000 || bai.viec === 'kich_hoat') { sh.getRange(hang, 6).setValue(sach_(bai.loaiMay, 40)); sh.getRange(hang, 8).setValue(nay); }
+    return { ok: true, ma: d[0], ten: String(d[1]), lop: String(d[2]), chu: cua.chu, hop: cua.hop, cham: cua.cham };
+  }
   if (bai.viec === 'kiem_tra') {
     if (mayCu !== may) return { ok: false, code: 'may_khac' };
     if (!(d[7] instanceof Date) || nay - d[7] > 3600000) sh.getRange(hang, 8).setValue(nay); // ghi tối đa mỗi giờ một lần
@@ -161,6 +169,16 @@ function themGv() {
   sh.getRange(sh.getLastRow() + 1, 1, 1, COT_GV.length).setValues([[ma, ten, '★ ' + ten + ' ★', 'Mở', '', '', '']]);
   ui.alert('Mã giáo viên của ' + ten + ': ' + ma + '. Họ dùng mã này để tự đổi dòng chữ chạy trong trang.');
 }
+// Mã của riêng thầy cô: cố định, dùng ở máy nào cũng được. Đã có thì chỉ nhắc lại, không tạo thêm
+function taoMaChu() {
+  const sh = bang_(), ui = SpreadsheetApp.getUi(), n = sh.getLastRow() - 1;
+  chonTrangThai_(sh);
+  const cu = n > 0 ? sh.getRange(2, 1, n, 4).getValues().filter(function (r) { return /^CHU/.test(chuan_(r[0])); })[0] : null;
+  if (cu) return ui.alert('Mã chủ của thầy cô: ' + cu[0] + ' (đang ở trạng thái ' + cu[3] + ').');
+  const ma = maNgauNhien_('CHU'), chu = timGv_('');
+  sh.getRange(sh.getLastRow() + 1, 1, 1, COT.length).setValues([[ma, chu.ten, '', 'Mọi máy', '', '', '', '', '', '', chu.ma]]);
+  ui.alert('Mã chủ của thầy cô: ' + ma + '. Mã này vào được trên mọi máy, đừng gửi cho học sinh. Lộ mã thì sửa mã trong ô hoặc đổi trạng thái thành Khóa.');
+}
 // Ví dụ NT8-7KQ4-MX2P. Utilities.getUuid lấy số ngẫu nhiên mạnh, khó đoán hơn Math.random
 function maNgauNhien_(dau) {
   const bam = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Utilities.getUuid());
@@ -188,4 +206,4 @@ function goMay() {
   });
 }
 function khoaMa() { tungMa_(function (sh, h) { sh.getRange(h, 4).setValue('Khóa'); }); }
-function moMa() { tungMa_(function (sh, h) { sh.getRange(h, 4).setValue('Mở'); }); }
+function moMa() { tungMa_(function (sh, h) { sh.getRange(h, 4).setValue(/^CHU/.test(chuan_(sh.getRange(h, 1).getValue())) ? 'Mọi máy' : 'Mở'); }); }
