@@ -43,6 +43,7 @@ function doPost(e) {
     if (!bai.ten || !bai.lop) throw new Error('Thiếu tên hoặc lớp');
     bai.khoi = /^[6-9]$/.test(bai.khoi) ? Number(bai.khoi) : 7; // khối lớp, để chấm bù đúng mức
     bai.soCau = Math.min(10, Math.max(1, Math.round(Number(bai.soCau)) || 10));
+    bai.tongCau = Math.min(10, Math.max(bai.soCau, Math.round(Number(bai.tongCau)) || 10)); // đề có mấy câu, trang cũ không gửi thì là 10
 
     if (bai.viec === 'con_lan') return traLoi_({ ok: true, con: Math.max(0, TOI_DA_MOI_HS - (soLanNop_().hs[khoaHs_(bai)] || 0)) });
     if (bai.viec === 'ghi_am') return traLoi_(luuGhiAm_(bai));
@@ -108,7 +109,7 @@ function vietPhieu_(body, bai) {
 
   body.appendParagraph('1. Đánh Giá Tổng Quan').setHeading(H.HEADING2);
   const daNoi = cau.filter(function (c) { return c.said; }).length;
-  dong_(body, 'Điểm AI (tham khảo): ', so_(p.total) + '/10, chấm trên ' + daNoi + '/10 câu. Phát âm ' + so_(diem.pronunciation) + ', trôi chảy ' + so_(diem.fluency) +
+  dong_(body, 'Điểm AI (tham khảo): ', so_(p.total) + '/10, chấm trên ' + daNoi + '/' + tongCau_(bai) + ' câu. Phát âm ' + so_(diem.pronunciation) + ', trôi chảy ' + so_(diem.fluency) +
     ', ngữ pháp ' + so_(diem.grammar) + ', từ vựng ' + so_(diem.vocabulary) + ', đúng ý ' + so_(diem.relevance) + '.');
   bang_(body, ['Tiêu chí', 'Nhận xét'], [
     ['Nội dung', chu_(tq.content || p.summary)],
@@ -123,8 +124,8 @@ function vietPhieu_(body, bai) {
     if (!c.said) { dong_(body, 'Nhận xét: ', 'Máy chưa nghe rõ câu này, thầy cô nghe lại bản ghi âm giúp con.'); return; }
     dong_(body, 'Transcript gốc: ', chu_(c.said));
     dong_(body, 'Nhận xét: ', chu_(c.comment));
-    if (c.errors && c.errors.length) {
-      bang_(body, ['Câu/cụm trong bài nói', 'Gợi ý sửa'], c.errors.slice(0, 3).map(function (x) {
+    if (c.errors && c.errors.length) { // máy chấm đã giới hạn: bài nói dài lớp 8 tối đa 6 lỗi, còn lại tối đa 3
+      bang_(body, ['Câu/cụm trong bài nói', 'Gợi ý sửa'], c.errors.slice(0, 6).map(function (x) {
         return [chu_(x.wrong), chu_(x.right) + (x.why ? '\n' + chu_(x.why) : '')];
       }));
     }
@@ -161,7 +162,7 @@ function baoEmail_(bai, linkGhiAm, loiNhan) {
   try {
     MailApp.sendEmail({
       to: Session.getEffectiveUser().getEmail(),
-      subject: (bai.chamBu ? '[Đã chấm bù] ' : '[Bài nói mới] ') + bai.ten + ' - Lớp ' + bai.lop + (bai.soCau < 10 ? ' - ' + bai.soCau + '/10 câu' : '') +
+      subject: (bai.chamBu ? '[Đã chấm bù] ' : '[Bài nói mới] ') + bai.ten + ' - Lớp ' + bai.lop + (bai.soCau < tongCau_(bai) ? ' - ' + bai.soCau + '/' + tongCau_(bai) + ' câu' : '') +
         (bai.phieu ? ' - ' + so_(bai.phieu.total) + ' điểm' : ''),
       body: 'Chủ đề: ' + bai.chuDe + '\n\nNghe bản ghi âm: ' + linkGhiAm + '\n' + loiNhan
     });
@@ -297,7 +298,7 @@ function xepHang_(bai, file) {
     }).filter(function (c) { return c.n >= 1 && c.n <= 10 && c.tu >= 0 && c.den > c.tu; });
     if (!cau.length) return;
     ghiCho_({
-      ma: bai.ma, ten: bai.ten, lop: bai.lop, khoi: bai.khoi, chuDe: bai.chuDe, soCau: bai.soCau, loai: bai.loai === 'wav' ? 'wav' : 'mp3',
+      ma: bai.ma, ten: bai.ten, lop: bai.lop, khoi: bai.khoi, chuDe: bai.chuDe, soCau: bai.soCau, tongCau: bai.tongCau, loai: bai.loai === 'wav' ? 'wav' : 'mp3',
       file: file.getId(), link: file.getUrl(), luc: Date.now(), cau: cau
     });
   } catch (loi) { console.error(loi); } // không xếp hàng được thì bản ghi âm vẫn đã lưu
@@ -380,8 +381,9 @@ function timHoacTao_(cha, ten) {
   return co.hasNext() ? co.next() : cha.createFolder(ten);
 }
 
+function tongCau_(bai) { return bai.tongCau || 10; } // bài xếp hàng từ bản cũ chưa có mục này
 function tenBai_(bai) {
-  return bai.ten + ' - ' + bai.chuDe + (bai.soCau < 10 ? ' (' + bai.soCau + ' câu)' : '') + ' - ' + Utilities.formatDate(new Date(bai.luc || Date.now()), 'Asia/Ho_Chi_Minh', "dd-MM-yyyy HH'h'mm");
+  return bai.ten + ' - ' + bai.chuDe + (bai.soCau < tongCau_(bai) ? ' (' + bai.soCau + ' câu)' : '') + ' - ' + Utilities.formatDate(new Date(bai.luc || Date.now()), 'Asia/Ho_Chi_Minh', "dd-MM-yyyy HH'h'mm");
 }
 
 function chu_(s) { return String(s === null || s === undefined ? '' : s).slice(0, 4000); }

@@ -23,7 +23,7 @@ Chọn Thi thử ở lớp 8 thì mặc định chỉ làm Phần 2, theo dạng
 
 Khi luyện tập, đồng hồ nháp hết giờ thì chờ học sinh bấm, không tự ghi.
 
-Máy chấm có mức riêng cho lớp 8 (13-14 tuổi, A2, bài nói 2-3 phút, sửa tối đa 6 lỗi). Phiếu trong Drive hiện vẫn chỉ in 3 lỗi đầu mỗi câu.
+Máy chấm có mức riêng cho lớp 8 (13-14 tuổi, A2, bài nói 2-3 phút, sửa tối đa 6 lỗi). Phiếu trong Drive in đủ các lỗi này khi `hop-nhan-bai/Code.gs` bản mới đã được dán vào Google Script.
 
 ## Lượt chấm
 
