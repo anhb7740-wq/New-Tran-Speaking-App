@@ -1,3 +1,4 @@
+/** @OnlyCurrentDoc */ // chỉ xin quyền trên đúng bảng này, không phải mọi bảng tính
 // ===================== SỔ MÃ KÍCH HOẠT – PHÒNG NÓI NEW TRAN =====================
 // Gắn trong một Google Sheet riêng của thầy cô. Mỗi dòng là một mã, mỗi mã chỉ chạy trên một máy tại một thời điểm.
 // Sửa trực tiếp trong bảng được: khóa mã, đặt ngày hết hạn, ghi tên học sinh. Menu "Mã học sinh" để tạo mã và gỡ máy.
