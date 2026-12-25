@@ -148,6 +148,18 @@
       .ai-errors li { margin-bottom: 6px; }
       .ai-better { background: var(--accent-soft); border-radius: 8px; padding: 10px 12px; }
       .ai-better button { margin-top: 8px; }
+      /* Bài đã nộp được chưa: chỉ tính khi Drive của thầy cô đã nhận */
+      .submit-box { border-left: 4px solid #f9a825; border-radius: 8px; background: #fff8e1; padding: 12px 14px; font-size: 14px; line-height: 1.55; }
+      .submit-box.ok { border-color: #4caf50; background: #e8f5e8; }
+      .submit-box.bad { border-color: #c62828; background: #fdecea; }
+      .submit-box strong { display: block; font-size: 17px; }
+      .submit-box.ok strong { color: #1b6e2f; }
+      .submit-box.bad strong { color: #c62828; }
+      .submit-box button { margin-top: 10px; min-height: 44px; }
+      .submit-box[hidden], .new-version[hidden] { display: none; }
+      body.drive-on #resultArea, body.drive-on #uploadProgress { display: none !important; }
+      .new-version { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 12px; padding: 10px 14px; background: #fff3cd; border-bottom: 2px solid #f9a825; font-size: 15px; font-weight: 600; }
+      .new-version button { min-height: 44px; }
     </style>
 
     <!-- ===== THÊM MỚI: hàng ô số để chọn câu bất kỳ ở Bước 2 ===== -->
@@ -1312,7 +1324,7 @@
 
         if (out.ok) {
           clearPending();
-          resultArea.innerHTML = '<span class="status-ok">Đã gửi lại thành công!</span>';
+          resultArea.innerHTML = '<span class="status-ok">Đã gửi lại email cho thầy cô.</span>';
         } else {
           resultArea.innerHTML = '<span class="status-error">Gửi lại thất bại. Vui lòng thử lại khi mạng ổn định.</span>';
         }
@@ -1643,7 +1655,7 @@
               lastResult = null;
               submitId = "";
               say("");
-              if (!sending) driveSay("");
+              if (!sending) { driveSay(""); showSubmit(null); }
               setTimeout(refresh, 1500); // app cũ đánh dấu "đủ 10 câu" chậm hơn một chút
               gradeAhead(clips.get(index));
             }
@@ -1680,9 +1692,9 @@
         document.addEventListener("click", async (e) => {
           if (!e.target.closest || !e.target.closest("#sendBtn")) return;
           if (passed) { passed = false; return; }
+          if (checking || sending) { e.stopPropagation(); e.preventDefault(); return; } // đang nộp rồi, bấm thêm không gửi lại
           if (!isRecording && !enough()) return; // chưa đủ câu: nút cũ tự nhắc
           e.stopPropagation(); e.preventDefault();
-          if (checking) return;
           checking = true;
           try {
             await stopSpeaking();
@@ -1704,6 +1716,8 @@
           resultBox.textContent = "";
           say("");
           driveSay("");
+          fullTape = null;
+          if (!sending) showSubmit(null);
           showProgress(null);
           refresh();
         }));
@@ -1966,6 +1980,17 @@
         }));
 
         let submitId = "", sentId = "", sending = false; // sentId: bài đã gửi xong, khỏi gửi lại
+        let unsent = false; // bài đang gửi hoặc gửi hỏng: đóng trang là mất, trình duyệt hỏi lại trước khi đóng
+        addEventListener("beforeunload", (e) => { if (unsent) { e.preventDefault(); e.returnValue = ""; } });
+
+        // Máy đời cũ không ghi riêng từng câu được: giữ lại bản ghi cả bài của nút nộp cũ để gửi về Drive
+        let fullTape = null;
+        const oldStopFull = stopFullRecording;
+        stopFullRecording = (cb) => oldStopFull((blob) => {
+          if (blob && blob.size > 1000) fullTape = { blob, question: "", cut: false };
+          if (recorderMode === "wav") isFullRecordingStarted = false; // để bài sau ghi được từ đầu
+          if (cb) cb(blob);
+        });
 
         // Nộp đủ 10 câu: chạy thêm sau nút "Nộp bài cho GV", cách nộp cũ vẫn giữ nguyên
         sendBtn.addEventListener("click", () => { if (enough()) sendToDrive(); });
@@ -1989,36 +2014,42 @@
 
         async function sendToDrive() {
           const who = student();
-          if (!DRIVE_BOX_URL.trim() || sending || !clips.size || !who.ten || !who.lop) return;
+          if (!DRIVE_BOX_URL.trim() || sending || !(clips.size || enough()) || !who.ten || !who.lop) return;
           submitId = submitId || Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12);
           const id = submitId, mySession = session;
-          const note = (text, isError) => { if (mySession === session) driveSay(text, isError); };
+          const note = (text, isError, retry) => {
+            const here = mySession === session;
+            if (here) driveSay(text, isError);
+            showSubmit(isError ? "bad" : saved ? "ok" : "wait", !isError || here ? text : "Con đã chuyển chủ đề nên bài vừa rồi chưa gửi được. Con chọn lại chủ đề đó và nói lại nhé.", retry && here);
+          };
           const box = (o) => send(DRIVE_BOX_URL.trim(), JSON.stringify({ ma: id, ...who, ...o }), 120);
           sending = true; failCode = ""; refresh();
-          let saved = false;
-          // Chưa lưu xong bản ghi âm mà đóng trang thì mất bài: trình duyệt hỏi lại trước khi đóng
-          const guard = (e) => { if (!saved) { e.preventDefault(); e.returnValue = ""; } };
-          addEventListener("beforeunload", guard);
+          let saved = false, whole = false; // whole: chỉ có bản ghi cả bài, thầy cô nghe được nhưng máy không chấm từng câu
+          unsent = true;
           try {
-            while (saving > 0) await sleep(50);
-            const list = [...clips.entries()].sort((a, b) => a[0] - b[0]);
             note("Đang gửi bản ghi âm về Drive của thầy cô. Con giữ trang này mở nhé.");
+            while (saving > 0) await sleep(50);
+            for (let i = 0; !clips.size && !fullTape && i < 60; i++) await sleep(50);
+            whole = !clips.size;
+            const list = whole ? (fullTape ? [[0, fullTape]] : []) : [...clips.entries()].sort((a, b) => a[0] - b[0]);
+            if (!list.length) { unsent = false; return note("Trình duyệt này không ghi âm được. Con mở app bằng Chrome hoặc Safari rồi nói lại nhé.", true); }
             for (const [, c] of list) await ready(c);
-            if (list.every(([, c]) => c.audio.silent)) return note("Bản ghi âm không có tiếng nên chưa gửi về Drive được.", true);
+            if (list.every(([, c]) => c.audio.silent)) { unsent = false; return note("Bản ghi âm không có tiếng nên chưa gửi về Drive được. Con thử lại micro rồi nói lại nhé.", true); }
             const file = await joinAudio(list.filter(([, c]) => c.audio.bytes));
+            if (whole) { file.cau = []; file.marks = "Bản ghi cả bài"; }
             // Các câu trước đã nghe xong thì chấm nốt ngay trong lúc gửi bản ghi âm, đỡ chờ
-            if (AI_GRADER_URL.trim() && !lastResult && list.filter(([, c]) => !c.audio.silent && !c.heard).length <= 2) startGrading();
-            const got = await box({ viec: "ghi_am", khoi: khoi(), loai: file.type, moc: file.marks, cau: file.cau, soCau: list.length, data: uint8ToBase64(file.bytes) });
-            saved = true;
+            if (AI_GRADER_URL.trim() && !whole && !lastResult && list.filter(([, c]) => !c.audio.silent && !c.heard).length <= 2) startGrading();
+            const got = await box({ viec: "ghi_am", khoi: khoi(), loai: file.type, moc: file.marks, cau: file.cau, soCau: whole ? TOTAL_QUESTIONS : list.length, data: uint8ToBase64(file.bytes) });
+            saved = true; unsent = false;
             if (typeof got.con === "number") turns = { key: turnKey(), left: got.con };
             const left = got.con === 0 ? " Con đã nộp đủ 2 lần hôm nay." : got.con === 1 ? " Hôm nay con còn 1 lần nộp." : "";
             let sheet = null;
-            if (AI_GRADER_URL.trim() && mySession === session) {
+            if (AI_GRADER_URL.trim() && !whole && mySession === session) {
               note("✅ Đã gửi bản ghi âm. Đang làm phiếu chấm, con giữ trang này mở thêm chút nhé.");
               if (!lastResult && failCode !== "het_luot") await startGrading();
               if (mySession === session) sheet = lastResult;
             }
-            const reply = await box({ viec: "phieu", soCau: list.length, phieu: sheet, hetLuot: !sheet && failCode === "het_luot" });
+            const reply = await box({ viec: "phieu", soCau: whole ? TOTAL_QUESTIONS : list.length, phieu: sheet, hetLuot: !sheet && failCode === "het_luot" });
             if (submitId === id) sentId = id;
             note((sheet ? "✅ Đã gửi bản ghi âm và phiếu chấm về Drive của thầy cô."
               : "✅ Đã gửi bản ghi âm về Drive của thầy cô." + (!reply.bu ? "" : failCode === "het_luot" ? " Hôm nay hết lượt chấm, sáng mai máy tự làm phiếu cho con."
@@ -2026,9 +2057,10 @@
             if (sheet && mySession === session && enough()) byId("aiCard").scrollIntoView({ behavior: "smooth", block: "start" });
           } catch (e) {
             console.log("Drive:", e);
-            if (e.code === "het_lan") { turns = { key: turnKey(), left: 0 }; submitId = ""; }
-            note(e.code === "het_lan" ? ERRORS.het_lan : saved ? "✅ Đã gửi bản ghi âm về Drive. Máy sẽ tự làm phiếu chấm sau ít phút." : "Chưa gửi được bản ghi âm về Drive. Con kiểm tra mạng rồi bấm gửi lại nhé.", !saved);
-          } finally { sending = false; removeEventListener("beforeunload", guard); refresh(); }
+            if (e.code === "het_lan") { turns = { key: turnKey(), left: 0 }; submitId = ""; unsent = false; }
+            if (mySession !== session) unsent = false; // đã chuyển chủ đề, bản ghi cũ không còn
+            note(e.code === "het_lan" ? ERRORS.het_lan : saved ? "✅ Đã gửi bản ghi âm về Drive của thầy cô." + (whole ? "" : " Máy sẽ tự làm phiếu chấm sau ít phút.") : "Chưa gửi được bản ghi âm về Drive. Con kiểm tra mạng rồi bấm gửi lại nhé.", !saved, !saved && e.code !== "het_lan");
+          } finally { sending = false; refresh(); }
         }
 
         // Nối các câu thành một file, cách nhau 1 giây, kèm vị trí từng câu
@@ -2241,6 +2273,67 @@
           byId("aiDrive").textContent = text;
           byId("aiDrive").classList.toggle("status-error", !!isError);
         }
+        // Hộp "Kết quả gửi": nút nộp cũ không biết thầy cô đã nhận được bài chưa, nên lời báo lấy theo Drive
+        function showSubmit(state, text, retry) { // state: wait, ok, bad; null là ẩn
+          let box = byId("submitBox");
+          if (!box) {
+            box = document.createElement("div");
+            box.id = "submitBox";
+            box.setAttribute("role", "status");
+            byId("resultArea").before(box);
+          }
+          box.hidden = !state;
+          document.body.classList.toggle("drive-on", !!state);
+          if (!state) { box.textContent = ""; return; }
+          const isNew = !box.classList.contains(state);
+          box.className = "submit-box " + state;
+          box.innerHTML = "<strong></strong><span></span>";
+          box.firstChild.textContent = { wait: "Đang nộp bài...", ok: "Đã nộp thành công!", bad: "Bài CHƯA nộp được!" }[state];
+          box.lastChild.textContent = text;
+          if (retry) {
+            const again = document.createElement("button");
+            again.type = "button"; again.className = "btn-primary"; again.textContent = "🔁 Gửi lại bài này";
+            again.onclick = () => sendToDrive(); // cùng mã bài nên không tính thêm lần nộp
+            box.append(document.createElement("br"), again);
+          }
+          if (isNew) box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+        byId("resendPendingBtn").addEventListener("click", () => document.body.classList.remove("drive-on"));
+
+        // ---------- Có bản mới thì nhắc tải lại: trang mở sẵn trên điện thoại có khi nhiều ngày không tự làm mới ----------
+        const myDate = Date.parse(document.lastModified); // lúc đăng của bản đang mở
+        const newBar = document.createElement("div");
+        let checkedAt = 0, hasNew = false;
+        newBar.className = "new-version";
+        newBar.hidden = true;
+        newBar.setAttribute("role", "status");
+        newBar.innerHTML = '<span></span><button type="button" class="btn-primary">Tải lại trang</button>';
+        document.body.prepend(newBar);
+        const unsaved = () => sending || (recordedFlags.some(Boolean) && !(submitId && submitId === sentId));
+        newBar.lastChild.onclick = () => {
+          if (unsaved() && !confirm("Con chưa nộp xong bài. Tải lại là mất phần đã nói. Con vẫn muốn tải lại chứ?")) return;
+          unsent = false;
+          location.replace(location.pathname + "?v=" + Date.now()); // đuôi mới để trình duyệt không lấy bản đã lưu
+        };
+        function showNewBar() {
+          newBar.hidden = !hasNew || isRecording; // đang nói thì không hiện
+          const text = unsaved() ? "App có bản mới. Con nộp xong bài này rồi tải lại nhé." : "App có bản mới. Con tải lại trang trước khi nói nhé.";
+          if (newBar.firstChild.textContent !== text) newBar.firstChild.textContent = text;
+        }
+        async function checkNew() {
+          if (hasNew || document.hidden || Date.now() - checkedAt < 5 * 60000) return;
+          checkedAt = Date.now();
+          try {
+            const r = await fetch(location.pathname + "?moi=" + Date.now(), { method: "HEAD", cache: "no-store" });
+            // Các máy chủ của GitHub lệch nhau vài giây, nên mới hơn 2 phút mới tính là bản mới
+            hasNew = r.ok && Date.parse(r.headers.get("last-modified")) - myDate > 2 * 60000;
+            if (hasNew) { showNewBar(); setInterval(showNewBar, 500); }
+          } catch (e) { console.log("Chưa xem được có bản mới không", e); }
+        }
+        ["visibilitychange", "pageshow", "online"].forEach((name) => addEventListener(name, checkNew));
+        setInterval(checkNew, 60000);
+        checkNew();
+
         function showProgress(percent) {
           byId("aiProgress").style.display = percent === null ? "none" : "block";
           byId("aiProgressBar").style.width = Math.max(4, percent || 0) + "%";
