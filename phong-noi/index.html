@@ -682,7 +682,7 @@
         btn.disabled = true; alertBox("lockNote", "");
         const r = await askLicense("kich_hoat", ma, more);
         btn.disabled = false;
-        if (r.ok) { keepPass(r); if (r.ten && !byId("name").value) byId("name").value = r.ten; if (r.lop && !byId("cls").value) byId("cls").value = r.lop; go("home"); return; }
+        if (r.ok) { keepPass(r); if (r.ten && !byId("name").value) byId("name").value = r.ten; if (r.lop && !byId("cls").value) byId("cls").value = r.lop; gradeOfCode(r.ma); go("home"); return; }
         if (r.code === "may_khac" && !more && confirm("Mã này đang dùng ở máy khác. Chuyển sang máy này thì máy kia không vào được nữa. Con chuyển chứ?")) return openWithCode(ma, { doi: true });
         alertBox("lockNote", LOCK_TEXT[r.code] || LOCK_TEXT.mang);
       }
@@ -756,6 +756,13 @@
       function setGiven(t) {
         given = t; grade = t.grade;
         document.querySelector(`input[name="grade"][value="${grade}"]`).checked = true;
+      }
+
+      // Mã NT8-… thì mở sẵn lớp 8. Nhớ luôn họ tên, lớp thầy cô đã ghi trong sổ mã
+      function gradeOfCode(ma) {
+        const g = Number(ma.charAt(2));
+        if (COURSES[g] && !given) { grade = g; document.querySelector(`input[name="grade"][value="${g}"]`).checked = true; }
+        store.set("who", { name: byId("name").value.trim(), cls: byId("cls").value.trim(), grade, level: quickLevel });
       }
 
       const myHistory = () => store.get("history", []).filter((h) => h.key === whoKey());
