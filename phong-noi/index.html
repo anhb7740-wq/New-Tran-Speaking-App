@@ -1974,13 +1974,14 @@ const NGUOI = {"anna": {"ten": "Cô Anna", "giong": "anna", "noi": "giọng Mỹ
         return html + esc(text.slice(pos));
       }
 
-      let practiceAgain = null, againExam = false;
+      let practiceAgain = null, againExam = false, sheetNow = null; // sheetNow: phiếu đang mở, để vẽ thành ảnh
       function openResult(r) {
         const h = r.past, k = h ? h.result : r.result, clips = h ? null : r.clips;
         const name = h ? h.name : r.test.name, g = h ? h.grade : r.test.grade;
         const test = h ? (/^quick/.test(h.id) ? makeQuick(g, Number(h.id.split("-")[1] || 0)) : COURSES[g].find((t) => t.id === h.id)) : r.test;
         againExam = (h ? h.mode : r.mode) === "exam";
         practiceAgain = test ? (test.quick ? makeQuick(g, test.level) : { ...test, grade: g }) : null;
+        sheetNow = { k, name, g, when: h ? h.when : Date.now(), exam: againExam };
         go("result");
         const said = k.answers.filter((a) => a.said).length;
         byId("v-result").innerHTML = `
@@ -1994,7 +1995,9 @@ const NGUOI = {"anna": {"ten": "Cô Anna", "giong": "anna", "noi": "giọng Mỹ
           <div><p>${vn(k.summary)}</p>${k.tips && k.tips.length ? `<ul class="fix">${k.tips.map((t) => `<li>${vn(t)}</li>`).join("")}</ul>` : ""}</div>
           <div class="row">${clips ? '<button class="btn" type="button" data-act="interview">Nghe cả buổi phỏng vấn</button>' : ""}
             ${practiceAgain ? '<button class="btn" type="button" id="again">' + (practiceAgain.quick ? "Làm đề mới" : "Luyện lại chủ đề này") + '</button>' : ""}
+            <button class="btn" type="button" id="saveSheet">Tải ảnh phiếu chấm</button>
             <button class="btn" type="button" data-act="home">Về giáo trình</button></div>
+          <p class="alert" id="sheetNote" role="status" hidden></p>
           <p class="soft small">Điểm do máy chấm, để con tham khảo và luyện tập.</p></div>
           ${tallyHtml(k.answers, g)}
           <div class="sheet"><h2>${k.answers.length > 1 ? "Sửa từng câu" : "Sửa bài nói"}</h2>${k.answers.map((a) => `<div class="answer"><h3 lang="en">${k.answers.length > 1 ? `Câu ${Number(a.no || a.n)}. ` : ""}${esc(a.question)}</h3>${about(a.question).lv ? `<span class="lv">${LEVEL_NAME[about(a.question).lv]}</span>` : ""}
@@ -2002,10 +2005,149 @@ const NGUOI = {"anna": {"ten": "Cô Anna", "giong": "anna", "noi": "giọng Mỹ
           ${k.practice && k.practice.length ? `<div class="sheet"><h2>Từ và cụm từ nên luyện thêm</h2><div class="row" lang="en">${k.practice.map((w) => `<button class="btn slim" type="button" data-say="${esc(w)}"><svg width="20" height="20"><use href="#ear"/></svg>${esc(w)}</button>`).join("")}</div></div>` : ""}`;
       }
       byId("v-result").addEventListener("click", (e) => {
+        if (e.target.id === "saveSheet") return saveSheet(e.target);
         if (e.target.id !== "again" || !practiceAgain) return;
         const t = practiceAgain;
         if (leaveRun()) openTest(t, t.quick && againExam ? "exam" : "practice");
       });
+
+      // ===================== TẢI ẢNH PHIẾU CHẤM =====================
+      // Vẽ ngay trong máy thành một tấm ảnh dài, không gửi gì ra ngoài. Cách lưu giống app lớp 6, 7
+      async function saveSheet(btn) {
+        if (!sheetNow || btn.disabled) return;
+        const sheet = sheetNow, who = student(), say = (t) => { if (sheetNow === sheet && byId("sheetNote")) alertBox("sheetNote", t); };
+        btn.disabled = true;
+        try {
+          await Promise.race([Promise.all([400, 600, 700].map((w) => document.fonts.load(w + ' 32px "Be Vietnam Pro"', "Aaếữđ"))), sleep(2500)]).catch(() => {}); // mạng chậm thì vẽ bằng chữ của máy
+          const blob = await new Promise((ok) => drawSheet(sheet, who).toBlob(ok, "image/png"));
+          if (!blob) throw new Error("toBlob");
+          const day = new Date(sheet.when), name = ["Phiếu chấm", who.ten, who.lop, sheet.name, [day.getDate(), day.getMonth() + 1, day.getFullYear()].join("-")].filter(Boolean).join(" - ").replace(/[\\/:*?"<>|\s]+/g, " ") + ".png";
+          const file = new File([blob], name, { type: "image/png" });
+          const iphone = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
+          if (iphone && navigator.canShare && navigator.canShare({ files: [file] })) { // iPhone: bảng chia sẻ có nút "Lưu hình ảnh"
+            try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === "AbortError") return; }
+          }
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(blob); a.download = name;
+          document.body.append(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+          say("Đã lưu ảnh phiếu chấm vào mục Tải xuống của máy.");
+        } catch (e) {
+          console.log("Ảnh phiếu:", e);
+          say("Máy này chưa lưu được ảnh. Con chụp màn hình giúp nhé.");
+        } finally { btn.disabled = false; }
+      }
+
+      function drawSheet({ k, name, g, when, exam }, who) {
+        const W = 1080, PAD = 56, css = getComputedStyle(document.documentElement), color = (n) => css.getPropertyValue("--" + n).trim();
+        const INK = color("ink"), SOFT = color("ink-soft"), RED = color("red"), RIGHT = color("right"), BOARD = color("board"), LINE = color("line"), TINT = color("tint"), CHALK = color("chalk");
+        const ctx = document.createElement("canvas").getContext("2d"), ops = [];
+        let y = 0;
+        const font = (size, weight) => `${weight} ${size}px "Be Vietnam Pro", system-ui, sans-serif`;
+        const rect = (x, top, w, h, fill, at = ops.length) => ops.splice(at, 0, (c) => { c.fillStyle = fill; c.fillRect(x, top, w, h); });
+        // Một đoạn gồm nhiều mẩu chữ [nội dung, màu, độ đậm, gạch bỏ, cỡ riêng], tự xuống hàng khi hết chỗ. "\n" là xuống hàng
+        function text(runs, { size = 32, gap = 12, x = PAD, right = W - PAD } = {}) {
+          const step = Math.round(size * 1.45);
+          let at = x;
+          for (const [words, fill = INK, weight = 400, strike, own = size] of runs) {
+            const f = font(own, weight);
+            ctx.font = f;
+            for (const part of words.match(/\n|\S{1,45}[^\S\n]*|[^\S\n]+/g) || []) {
+              if (part === "\n") { at = x; y += step; continue; }
+              const w = ctx.measureText(part.trimEnd()).width, full = ctx.measureText(part).width;
+              if (at > x && at + w > right) { at = x; y += step; }
+              if (at === x && !part.trim()) continue;
+              const px = at, py = y + step / 2 + (size - own) * 0.36; // chữ nhỏ vẫn đứng cùng chân dòng
+              ops.push((c) => { c.font = f; c.fillStyle = fill; c.fillText(part, px, py); if (strike) c.fillRect(px, py, full, Math.max(2, size / 14)); });
+              at += full;
+            }
+          }
+          y += step + gap;
+        }
+        // Đổi HTML nhận xét của trang thành chữ trên ảnh, nên trang sửa sao thì ảnh theo vậy
+        const runsOf = (el, fill = INK, weight = 400, strike = false) => [...el.childNodes].flatMap((n) => {
+          if (n.nodeType === 3) return [[n.data.replace(/\s+/g, " "), fill, weight, strike]];
+          const tag = n.tagName;
+          if (tag === "BR") return [["\n"]];
+          if (tag === "DEL") return runsOf(n, RED, weight, true);
+          if (tag === "INS") return runsOf(n, n.closest(".said") ? RED : RIGHT, 700);
+          return runsOf(n, n.matches(".small, .soft") ? SOFT : fill, tag === "B" ? 700 : weight, strike);
+        });
+        function blocks(el, x = PAD, right = W - PAD) {
+          for (const n of el.children) {
+            if (n.tagName === "BUTTON") continue;
+            if (n.tagName === "UL") {
+              for (const li of n.children) { const top = y; text([["•", SOFT, 700]], { x: x + 6, right, gap: 0 }); y = top; text(runsOf(li), { x: x + 34, right, gap: 6 }); }
+              y += 6;
+            } else if (n.tagName === "DIV") { // khung "Nói hay hơn" và "Theo tiêu chí giám khảo"
+              const at = ops.length, top = y + 4;
+              y = top + 20;
+              blocks(n, x + 24, right - 24);
+              y += 10;
+              if (n.className === "better") rect(x, top, right - x, y - top, TINT, at);
+              else { rect(x, top, right - x, y - top, LINE, at); rect(x + 2, top + 2, right - x - 4, y - top - 4, "#fff", at + 1); }
+              y += 18;
+            } else text(runsOf(n, n.matches(".soft") ? SOFT : INK, n.tagName === "B" ? 700 : 400), { x, right, size: n.matches(".small") ? 28 : 32, gap: 10 });
+          }
+        }
+        const html = (s) => { const t = document.createElement("template"); t.innerHTML = `<div>${s}</div>`; return t.content.firstChild; };
+        const head = (s) => { y += 22; rect(PAD, y, W - PAD * 2, 2, LINE); y += 26; text([[s, BOARD, 700]], { size: 40, gap: 16 }); };
+
+        // Đầu phiếu: nền bảng xanh, tên thầy cô lấy từ dòng chữ chạy
+        const teacher = (byId("marquee").textContent || MARQUEE).replace(/★/g, "").trim();
+        y = 40;
+        text([["Phiếu chấm bài nói", CHALK, 700]], { size: 54, gap: 4 });
+        text([[teacher, color("yellow"), 600]], { size: 30, gap: 32 });
+        rect(0, 0, W, y, color("board-deep"), 0);
+        y += 30;
+        if (who.ten || who.lop) text([[[who.ten, who.lop && "lớp " + who.lop].filter(Boolean).join(", "), INK, 700]], { size: 40, gap: 4 });
+        text([[`${exam ? "Thi thử" : "Luyện tập"} khối ${g}: ${name}`, INK, 600]], { gap: 2 });
+        text([[new Date(when).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" }), SOFT]], { size: 28, gap: 26 });
+
+        // Điểm tổng bên trái, từng tiêu chí bên phải
+        const said = k.answers.filter((a) => a.said).length, bars = CRITERIA.filter(([c]) => c in k.scores), top = y;
+        text([[show(k.total), BOARD, 700], ["/10", SOFT, 600, false, 40]], { size: 104, gap: 0, right: 430 });
+        text([[k.answers.length > 1 ? `Chấm trên ${said} câu` : "Chấm trên 1 bài nói", SOFT]], { size: 28, gap: 8, right: 430 });
+        if (k.asked > said) text([["Nếu thi thật, câu bỏ trống tính 0 điểm: "], [show(k.total * said / k.asked) + "/10", INK, 700]], { size: 28, right: 430 });
+        const left = y;
+        y = top + 16;
+        bars.forEach(([c, label]) => {
+          const at = y;
+          text([[label]], { x: 460, size: 30, gap: 8 });
+          rect(640, at + 15, 300, 14, "#dfe8e3"); rect(640, at + 15, 30 * k.scores[c], 14, BOARD);
+          y = at; text([[show(k.scores[c]), INK, 700]], { x: 966, size: 30, gap: 8 });
+        });
+        y = Math.max(left, y) + 20;
+        blocks(html(`<p>${vn(k.summary)}</p>${k.tips && k.tips.length ? `<ul>${k.tips.map((t) => `<li>${vn(t)}</li>`).join("")}</ul>` : ""}`));
+
+        const tally = [...html(tallyHtml(k.answers, g)).querySelectorAll(".tally > div")];
+        if (tally.length) {
+          head("Trôi chảy và mạch lạc");
+          for (let i = 0; i < tally.length; i += 3) {
+            const at = y;
+            tally.slice(i, i + 3).forEach((d, j) => { y = at; const x = PAD + j * 325; text([[d.firstChild.textContent, BOARD, 700]], { x, size: 42, gap: 0 }); text([[d.lastChild.textContent]], { x, size: 28, gap: 16 }); });
+          }
+        }
+        head(k.answers.length > 1 ? "Sửa từng câu" : "Sửa bài nói");
+        k.answers.forEach((a, i) => {
+          if (i) { y += 14; rect(PAD, y, W - PAD * 2, 2, LINE); y += 24; }
+          const lv = about(a.question).lv;
+          text([[(k.answers.length > 1 ? `Câu ${Number(a.no || a.n)}. ` : "") + a.question + " ", INK, 700], [lv ? `(${LEVEL_NAME[lv]})` : "", SOFT, 600]], { size: 34 });
+          blocks(html(noteHtml(a, g)));
+        });
+        if (k.practice && k.practice.length) { head("Từ và cụm từ nên luyện thêm"); text([[k.practice.join("; ") + "."]]); }
+        y += 22; rect(PAD, y, W - PAD * 2, 2, LINE); y += 22;
+        text([["Phòng nói New Tran. Điểm do máy chấm, để con tham khảo và luyện tập.", SOFT]], { size: 26, gap: 30 });
+
+        const canvas = document.createElement("canvas"), scale = Math.min(1, Math.sqrt(16e6 / (W * y)), 16000 / y); // iPhone giới hạn cỡ ảnh
+        canvas.width = Math.floor(W * scale); canvas.height = Math.floor(y * scale);
+        const c = canvas.getContext("2d");
+        c.scale(scale, scale);
+        c.fillStyle = "#fff"; c.fillRect(0, 0, W, y);
+        c.textBaseline = "middle";
+        ops.forEach((draw) => draw(c));
+        return canvas;
+      }
 
       function saveHistory(r) {
         if (r.logged === r.result) return;
